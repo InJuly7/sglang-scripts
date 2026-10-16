@@ -305,16 +305,20 @@ def run_logged(command, log_dir, mode, source_dir, environment=None, layout=None
 
 
 def main():
+    project_dir = Path(__file__).resolve().parent.parent
+    launch_script = os.environ.get("LOG_LAUNCH_SCRIPT")
+    default_log_dir = Path(launch_script).resolve().parent / "logs" if launch_script else project_dir / "logs"
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--images", action="store_true", help="只记录安装环境，不查询 Git（默认）")
     modes.add_argument("--source", nargs="?", const="", help="记录源码版本，可指定源码目录")
     destination = parser.add_mutually_exclusive_group()
-    destination.add_argument("--log-dir", "--temp", default=str(Path(__file__).resolve().parent / "logs"))
+    destination.add_argument("--log-dir", "--temp", default=str(default_log_dir),
+                             help="日志目录，默认在启动脚本旁的 logs/；独立运行时为项目根目录 logs/")
     destination.add_argument("--log-file", help="指定日志文件，追加写入")
     parser.add_argument("--collect-env", action="store_true", help="仅输出当前环境，不启动命令或创建日志")
     parser.add_argument("--container", help="配置中的容器名，默认读取 CONTAINER_NAME 或匹配 hostname")
-    parser.add_argument("--image-config", default=str(Path(__file__).resolve().parent / "container" / "container_images.json"),
+    parser.add_argument("--image-config", default=str(project_dir / "container" / "container_images.json"),
                         help="镜像引用 → 容器名列表的 JSON 配置")
     parser.add_argument("--dry-run", action="store_true", help="只记录环境和命令，不执行服务")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="-- 后填写要执行的命令")

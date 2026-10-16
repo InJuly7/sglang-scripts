@@ -3,7 +3,7 @@ set -eo pipefail
 
 # 服务配置与启动总入口；网络检测和日志实现由独立 Python 工具负责。
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
+PROJECT_DIR="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 LOG_ARGS=()
 NETWORK_ARGS=()
 USE_NETWORK=0
@@ -32,7 +32,7 @@ while (( $# > 0 )); do
         -h|--help)
             cat <<'HELP'
 用法：bash launch_p.sh [参数]
-  默认：使用脚本中的网络值，日志写到项目根目录的 logs/。
+  默认：使用脚本中的网络值，日志写到当前模型目录的 logs/。
   --network [-r RANK] [--master IP] [--interface IFACE]
             [--port PORT] [--dist-port PORT] [--ib-devices DEVICES]
             调用 network.py 检测并覆盖网络环境；以上任一参数也会启用检测。
@@ -49,7 +49,7 @@ done
 
 if (( USE_NETWORK )); then
     # network.py 只输出固定变量名和经过 shell 引用的 export 语句。
-    NETWORK_EXPORTS=$(python3 "${PROJECT_DIR}/network.py" \
+    NETWORK_EXPORTS=$(python3 "${PROJECT_DIR}/tools/network.py" \
         --rank "${NODE_RANK:-0}" "${NETWORK_ARGS[@]}")
     eval "$NETWORK_EXPORTS"
 fi
@@ -211,7 +211,8 @@ export ROC_AQL_QUEUE_SIZE=131072
 export GLIBC_TUNABLES=glibc.rtld.optional_static_tls=0x40000
 
 # Python / 部署源码路径
-export PYTHONPATH="/home/song/glm53_flash/sglang-das/python${PYTHONPATH:+:${PYTHONPATH}}"
+SGLANG_SOURCE="${SGLANG_SOURCE:-${SGLANG_SOURCE_ROOT:-${PROJECT_DIR}/code/sglang-das}}"
+export PYTHONPATH="${SGLANG_SOURCE}/python${PYTHONPATH:+:${PYTHONPATH}}"
 
 # HTTP 客户端代理环境：只保留本地与集群地址的 no-proxy 列表。
 unset HTTP_PROXY
@@ -338,5 +339,5 @@ SERVER_ARGS=(
 export LOCAL_IP PORT MASTER_IP DIST_PORT NNODES NODE_RANK MODEL_PATH DRAFT_MODEL_PATH
 # 自动提供入口路径，日志按本脚本的注释和声明顺序展示。
 export LOG_LAUNCH_SCRIPT="${SCRIPT_DIR}/$(basename -- "${BASH_SOURCE[0]}")"
-exec python3 "${PROJECT_DIR}/log_run.py" "${LOG_ARGS[@]}" -- \
+exec python3 "${PROJECT_DIR}/tools/log_run.py" "${LOG_ARGS[@]}" -- \
     python3 -m sglang.launch_server "${SERVER_ARGS[@]}"

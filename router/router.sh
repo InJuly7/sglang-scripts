@@ -38,4 +38,4 @@ sglang-router launch \
   --retry-max-backoff-ms 5000 \
   --disable-health-check \
   2>&1 | tee "${LOG_FILE}"
-# --prefill http://10.2.14.69:30000 8998 \
+# --prefill http://10.2.14.69:30032 8998 \

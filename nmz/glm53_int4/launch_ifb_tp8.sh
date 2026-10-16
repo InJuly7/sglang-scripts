@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+set -eo pipefail
+
+# 服务配置与启动总入口；网络检测和日志实现由独立 Python 工具负责。
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
+LOG_ARGS=()
+NETWORK_ARGS=()
+USE_NETWORK=0
+
+# 可选工具参数；不传网络参数时直接使用下面的默认网络配置。
+while (( $# > 0 )); do
+    case "$1" in
+        --network) USE_NETWORK=1; shift ;;
+        -r|--rank|--master|--interface|--port|--dist-port|--ib-devices)
+            if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
+                printf '%s 需要值\n' "$1" >&2; exit 2
+            fi
+            USE_NETWORK=1
+            NETWORK_ARGS+=("$1" "$2"); shift 2 ;;
+        --container|--image-config|--log-dir|--temp|--log-file)
+            if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
+                printf '%s 需要值\n' "$1" >&2; exit 2
+            fi
+            LOG_ARGS+=("$1" "$2"); shift 2 ;;
+        --images|--dry-run) LOG_ARGS+=("$1"); shift ;;
+        --source)
+            LOG_ARGS+=("$1"); shift
+            if (( $# > 0 )) && [[ "$1" != -* ]]; then
+                LOG_ARGS+=("$1"); shift
+            fi ;;
+        -h|--help)
+            cat <<'HELP'
+用法：bash launch_ifb_tp8.sh [参数]
+  默认：使用脚本中的网络值，日志写到当前模型目录的 logs/。
+  --network [-r RANK] [--master IP] [--interface IFACE]
+            [--port PORT] [--dist-port PORT] [--ib-devices DEVICES]
+            调用 network.py 检测并覆盖网络环境；以上任一参数也会启用检测。
+  --container NAME             根据容器名配置记录镜像
+  --images | --source [DIR]    安装环境 / 源码版本（默认 images）
+  --image-config FILE          镜像与容器名配置文件
+  --log-dir DIR | --log-file FILE  指定日志目录或文件（文件追加写入）
+  --dry-run                    只生成启动前日志，不启动 SGLang
+HELP
+            exit 0 ;;
+        *) printf '未知参数：%s\n' "$1" >&2; exit 2 ;;
+    esac
+done
+
+if (( USE_NETWORK )); then
+    # 显式提供角色端口，避免 network.py 的默认端口覆盖 INT4 配置。
+    # 网卡/IP 检测和参数接口与 INT8 模板相同。
+    NETWORK_EXPORTS=$(python3 "${PROJECT_DIR}/tools/network.py" \
+        --rank "${NODE_RANK:-0}" --port "${PORT:-30030}" \
+        --dist-port "${DIST_PORT:-5000}" \
+        --ib-devices "${IB_DEVICES:-mlx5_0,mlx5_1,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7}" \
+        "${NETWORK_ARGS[@]}")
+    eval "$NETWORK_EXPORTS"
+fi
+
+# ==================== 基础变量 ====================
+# 默认地址保留原角色所在节点；更换机器通过网络参数或环境变量覆盖。
+LOCAL_IP="${LOCAL_IP:-10.41.103.8}"
+PORT="${PORT:-30030}"
+MASTER_IP="${MASTER_IP:-${LOCAL_IP}}"
+DIST_PORT="${DIST_PORT:-5000}"
+NNODES="${NNODES:-1}"
+NODE_RANK="${NODE_RANK:-0}"
+
+# 模型路径保持 INT4 配置。
+MODEL_PATH="${MODEL_PATH:-/model/GLM-5.3-Channel-INT4-w4a16}"
+
+# 网络控制变量
+export SOCKET_IFNAME="${SOCKET_IFNAME:-enp10s0f4u1}"
+export IB_DEVICES="${IB_DEVICES:-mlx5_0,mlx5_1,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7}"
+
+# ==================== 环境变量：按功能与外部库分类 ====================
+
+# MTP / 接受长度策略
+# 使用真实接受长度，清除继承的模拟开关。
+unset SGLANG_SIMULATE_ACC_LEN SGLANG_SIMULATE_ACC_METHOD
+
+# MoE / 专家路由策略
+unset SGLANG_SIMULATE_UNIFORM_EXPERTS SGLANG_SIMULATE_ROUND_ROBIN_EXPERTS
+unset SGLANG_SIMULATED_EXPERT_BALANCE
+
+# Attention / DSA top-k、MLA absorb 与 MQA
+export SGLANG_OPT_USE_TOPK_V2=0
+export SGLANG_ENABLE_HCU_CONCAT_MLA_ABSORB_Q=1
+export SGLANG_NSA_MQA_LOGITS_MEMORY_BUDGET_GB="${SGLANG_NSA_MQA_LOGITS_MEMORY_BUDGET_GB:-2}"
+export SGLANG_DEQUANT_K_CACHE_BLOCK_T="${SGLANG_DEQUANT_K_CACHE_BLOCK_T:-16}"
+export SGLANG_DSA_MQA_SPLIT_BY_SEQ="${SGLANG_DSA_MQA_SPLIT_BY_SEQ:-1}"
+
+# MoE / INT4 W4A8 权重布局与 TP 后端
+export SGLANG_W4A8_TPMOE_BACKEND=lightop
+
+# LightOp / INT4 MoE、DSA top-k 与稀疏 MQA
+export SGLANG_USE_LIGHTOP=1
+export SGLANG_USE_LIGHTOP_W4A8_MARLIN_MOE=1
+export SGLANG_DSA_HCU_LIGHTOP_MASK_TOPK=1
+export LIGHTOP_SPARSE_MQA_GROUP6_ROWS_PER_CTA=3
+
+# AITER / MoE 算子
+export SGLANG_ROCM_USE_AITER_MOE=0
+
+# NCCL / RCCL 与 Gloo / socket 网卡与 IB 配置
+export NCCL_SOCKET_IFNAME="${NCCL_SOCKET_IFNAME:-${SOCKET_IFNAME}}"
+export GLOO_SOCKET_IFNAME="${GLOO_SOCKET_IFNAME:-${SOCKET_IFNAME}}"
+export NCCL_IB_HCA="${IB_DEVICES}"
+export NCCL_IB_DISABLE=1
+
+# DCU / AllReduce stream
+export ALLREDUCE_STREAM_WITH_COMPUTE=1
+
+# HIP / kernel 提交、copy 与硬件队列
+export HIP_KERNEL_EVENT_SYSTENFENCE=1
+export HIP_KERNEL_BATCH_CEILING=100
+export GPU_FORCE_BLIT_COPY_SIZE=16
+
+# HIP Graph / runtime 参数
+export HIP_GRAPH_ACCUMULATE_DISPATCH=1
+export HIP_GRAPH_USE_CMD_CACHE=1
+
+# HSA / kernarg 与 AQL 队列
+export HSA_KERNARG_POOL_SIZE=8388608
+export ROC_AQL_QUEUE_SIZE=131072
+
+# glibc / static TLS
+export GLIBC_TUNABLES=glibc.rtld.optional_static_tls=0x40000
+
+# Python / 部署源码搜索路径
+SGLANG_SOURCE="${SGLANG_SOURCE:-${SGLANG_SOURCE_ROOT:-${PROJECT_DIR}/code/sglang-das}}"
+export PYTHONPATH="${SGLANG_SOURCE}/python${PYTHONPATH:+:${PYTHONPATH}}"
+
+# HTTP 客户端 / 代理绕过
+export NO_PROXY="*" no_proxy="*"
+
+# 服务与观测 / Uvicorn worker 健康检查
+export SGLANG_UVICORN_WORKER_HEALTHCHECK_TIMEOUT=120
+
+# ==================== 启动配置项：按功能分类 ====================
+# Bash 数组保留每个参数边界，不拼接命令字符串。
+SERVER_ARGS=(
+    # 模型与量化 / 加载、量化与上下文
+    --model-path "${MODEL_PATH}"
+    --trust-remote-code
+    --context-length 167936
+    --dtype bfloat16
+    --quantization slimquant_w4a8_marlin
+
+    # 并行布局 / TP、DP、EP、CP 与节点
+    --dist-init-addr "${MASTER_IP}:${DIST_PORT}"
+    --nnodes "$NNODES"
+    --node-rank "$NODE_RANK"
+    --tp-size 8
+    --custom-all-reduce-backend native
+
+    # Attention / prefill 与 decode backend
+    --nsa-prefill-backend flashmla_sparse
+    --nsa-decode-backend flashmla_kv
+
+    # KV 与状态缓存 / dtype、page 与 prefix cache
+    --kv-cache-dtype fp8_e4m3
+    --page-size 64
+
+    # 推测解码 / EAGLE、draft 与 MTP
+    --json-model-override-args '{"index_share_for_mtp_iteration": false}'
+    --speculative-algorithm EAGLE
+    --speculative-num-steps 5
+    --speculative-eagle-topk 1
+    --speculative-num-draft-tokens 6
+
+    # 调度与内存 / token 预算、并发与显存
+    --mem-fraction-static 0.858
+    --chunked-prefill-size 32768
+    --max-prefill-tokens 32768
+    --max-running-requests 128
+
+    # Graph 与执行 / capture
+    --cuda-graph-max-bs 16
+
+    # 服务与观测 / HTTP、parser、超时与指标
+    --host "${LOCAL_IP}"
+    --port "${PORT}"
+    --reasoning-parser glm45
+    --tool-call-parser glm47
+    --enable-cache-report
+    --enable-metrics
+
+)
+
+# ==================== 日志与启动 ====================
+# 基础变量交给日志工具，默认日志目录和工具参数与 INT8 模板相同。
+export LOCAL_IP PORT MASTER_IP DIST_PORT NNODES NODE_RANK MODEL_PATH
+export PYTHONUNBUFFERED=1
+# 自动提供入口路径，日志按本脚本的注释和声明顺序展示。
+export LOG_LAUNCH_SCRIPT="${SCRIPT_DIR}/$(basename -- "${BASH_SOURCE[0]}")"
+exec python3 "${PROJECT_DIR}/tools/log_run.py" "${LOG_ARGS[@]}" -- \
+    python3 -m sglang.launch_server "${SERVER_ARGS[@]}"

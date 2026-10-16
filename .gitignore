@@ -1,6 +1,7 @@
 # Local source checkouts and runtime logs
-sglang-das/
-logs/
+diagnostics/
+code/
+tmp/
 *.log
 
 # Python caches and virtual environments
