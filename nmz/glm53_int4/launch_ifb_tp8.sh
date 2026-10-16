@@ -53,7 +53,7 @@ if (( USE_NETWORK )); then
     NETWORK_EXPORTS=$(python3 "${PROJECT_DIR}/tools/network.py" \
         --rank "${NODE_RANK:-0}" --port "${PORT:-30030}" \
         --dist-port "${DIST_PORT:-5000}" \
-        --ib-devices "${IB_DEVICES:-mlx5_0,mlx5_1,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7}" \
+        --ib-devices "${IB_DEVICES:-mlx5_0,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7,mlx5_8,mlx5_9}" \
         "${NETWORK_ARGS[@]}")
     eval "$NETWORK_EXPORTS"
 fi
@@ -68,11 +68,11 @@ NNODES="${NNODES:-1}"
 NODE_RANK="${NODE_RANK:-0}"
 
 # 模型路径保持 INT4 配置。
-MODEL_PATH="${MODEL_PATH:-/model/GLM-5.3-Channel-INT4-w4a16}"
+MODEL_PATH="${MODEL_PATH:-/model/GLM-5.3-CHANNEL-INT4-w4a8}"
 
 # 网络控制变量
 export SOCKET_IFNAME="${SOCKET_IFNAME:-enp10s0f4u1}"
-export IB_DEVICES="${IB_DEVICES:-mlx5_0,mlx5_1,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7}"
+export IB_DEVICES="${IB_DEVICES:-mlx5_0,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7,mlx5_8,mlx5_9}"
 
 # ==================== 环境变量：按功能与外部库分类 ====================
 
@@ -93,6 +93,7 @@ export SGLANG_DSA_MQA_SPLIT_BY_SEQ="${SGLANG_DSA_MQA_SPLIT_BY_SEQ:-1}"
 
 # MoE / INT4 W4A8 权重布局与 TP 后端
 export SGLANG_W4A8_TPMOE_BACKEND=lightop
+export SGLANG_OPT_SWIGLU_CLAMP_FUSION=0
 
 # LightOp / INT4 MoE、DSA top-k 与稀疏 MQA
 export SGLANG_USE_LIGHTOP=1
@@ -102,6 +103,7 @@ export LIGHTOP_SPARSE_MQA_GROUP6_ROWS_PER_CTA=3
 
 # AITER / MoE 算子
 export SGLANG_ROCM_USE_AITER_MOE=0
+export SGLANG_ROCM_USE_MULTI_STREAM=0
 
 # NCCL / RCCL 与 Gloo / socket 网卡与 IB 配置
 export NCCL_SOCKET_IFNAME="${NCCL_SOCKET_IFNAME:-${SOCKET_IFNAME}}"
@@ -113,15 +115,18 @@ export NCCL_IB_DISABLE=1
 export ALLREDUCE_STREAM_WITH_COMPUTE=1
 
 # HIP / kernel 提交、copy 与硬件队列
+export HIP_BUFFER_EXTRA_SIZE=0
 export HIP_KERNEL_EVENT_SYSTENFENCE=1
 export HIP_KERNEL_BATCH_CEILING=100
 export GPU_FORCE_BLIT_COPY_SIZE=16
+export GPU_MAX_HW_QUEUES=3
 
 # HIP Graph / runtime 参数
 export HIP_GRAPH_ACCUMULATE_DISPATCH=1
 export HIP_GRAPH_USE_CMD_CACHE=1
 
 # HSA / kernarg 与 AQL 队列
+export HSA_ENABLE_COREDUMP=0
 export HSA_KERNARG_POOL_SIZE=8388608
 export ROC_AQL_QUEUE_SIZE=131072
 
@@ -138,13 +143,14 @@ export NO_PROXY="*" no_proxy="*"
 # 服务与观测 / Uvicorn worker 健康检查
 export SGLANG_UVICORN_WORKER_HEALTHCHECK_TIMEOUT=120
 
+
 # ==================== 启动配置项：按功能分类 ====================
 # Bash 数组保留每个参数边界，不拼接命令字符串。
 SERVER_ARGS=(
     # 模型与量化 / 加载、量化与上下文
     --model-path "${MODEL_PATH}"
     --trust-remote-code
-    --context-length 167936
+    --context-length 1048576
     --dtype bfloat16
     --quantization slimquant_w4a8_marlin
 
@@ -171,13 +177,13 @@ SERVER_ARGS=(
     --speculative-num-draft-tokens 6
 
     # 调度与内存 / token 预算、并发与显存
-    --mem-fraction-static 0.858
+    --mem-fraction-static 0.84
     --chunked-prefill-size 32768
     --max-prefill-tokens 32768
     --max-running-requests 128
 
     # Graph 与执行 / capture
-    --cuda-graph-max-bs 16
+    --cuda-graph-max-bs 8
 
     # 服务与观测 / HTTP、parser、超时与指标
     --host "${LOCAL_IP}"
