@@ -10,7 +10,7 @@ docker run -it \
   --group-add render \
   --cap-add SYS_PTRACE \
   --security-opt seccomp=unconfined \
-  -u root \
+  --user "$(id -u):$(id -g)" \
   --ulimit stack=-1:-1 \
   --ulimit memlock=-1:-1 \
   --ulimit nofile=1048576:1048576 \
