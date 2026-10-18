@@ -1,6 +1,5 @@
-# Local source checkouts and runtime logs
+# Local diagnostics and runtime logs
 diagnostics/
-code/
 tmp/
 *.log
 

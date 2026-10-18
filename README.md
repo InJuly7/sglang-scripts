@@ -56,11 +56,14 @@ sglang-scripts/
 
 具体参数见模型目录内的说明和启动脚本；公共配置见 [`docs/config.md`](docs/config.md) 与 [`docs/env.md`](docs/env.md)。
 
+集群 hostname、IP 地址和默认网卡见 [集群网络清单](docs/CLUSTER_NETWORK.md)。
+
 ## 路径配置
 
-- **源码**：默认使用 `code/sglang-das/python`，保留已有 `PYTHONPATH`；可用 `SGLANG_SOURCE=/其他目录/sglang-das` 覆盖（兼容 `SGLANG_SOURCE_ROOT`）。
+- **服务运行模式**：默认源码模式，`PYTHONPATH` 固定为项目的 `code/sglang-das/python`，记录 Git commit / branch；传 `--images` 时清除 `PYTHONPATH`，使用已安装的 SGLang 包，不查询 Git。
 - **服务日志**：默认写到 `nmz/<模型名>/logs/`；可用 `--log-dir DIR` 或 `--log-file FILE` 覆盖。
 - **镜像记录**：日志工具默认读取 `container/container_images.json`。
+- **路径切换**：由各服务启动脚本设置并 export `PYTHONPATH`（`--images` 时 unset）；`tools/log_run.py` 只读取、记录并传递继承的环境。`--source` 可显式选择源码模式，不再接收目录参数。
 - **测试与路由日志**：分别保存在 `perf/bench_*` 和 `router/logs/`。
 
 ## INT4 Decode 启动

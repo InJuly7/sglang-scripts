@@ -207,7 +207,7 @@ Graph 参数的 field help 中有旧的“full is decode-only”文字，但本�
 | --- | --- | --- | --- | --- |
 | 入口与日志工具 | 网络检测 | --network；-r/--rank、--master、--interface、--port、--dist-port、--ib-devices | 不启用时沿用入口默认网络；任一网络参数也会启用检测。非零 rank 需 master。 | [launch_p.sh](/home/song/program/sglang-scripts/nmz/glm5.3_flash_int8/pd/launch_p.sh)、[network.py](/home/song/program/sglang-scripts/network.py) |
 | 入口与日志工具 | 镜像标识 | --container、--image-config | 根据 container_images.json 查镜像；不是 HOSTNAME 猜测。 | [log_run.py](/home/song/program/sglang-scripts/log_run.py) |
-| 入口与日志工具 | 环境报告模式 | --images、--source [DIR] | 默认 images；source 追加 Git 信息。 | [log_run.py](/home/song/program/sglang-scripts/log_run.py) |
+| 入口与日志工具 | 运行与日志模式 | --source、--images | 启动脚本默认 source：export PYTHONPATH=code/sglang-das/python；images：unset PYTHONPATH，使用已安装的包。日志工具继承环境，source 记录实际导入源码的 Git，images 不查询 Git。 | [log_run.py](/home/song/program/sglang-scripts/tools/log_run.py) |
 | 入口与日志工具 | 日志目的地 | --log-dir/--temp、--log-file | 默认旁边 logs/ 唯一文件；显式文件追加。目录与文件互斥。 | [log_run.py](/home/song/program/sglang-scripts/log_run.py) |
 | 入口与日志工具 | 只记录启动前信息 | --dry-run | 不运行 SGLang，记录最终配置与一次启动命令。 | [log_run.py](/home/song/program/sglang-scripts/log_run.py) |
 

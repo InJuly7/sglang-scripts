@@ -1,0 +1,15 @@
+[submodule "code/DeepEP"]
+	path = code/DeepEP
+	url = http://42.228.13.241:10068/zhangsongge/DeepEP.git
+[submodule "code/deepgemm"]
+	path = code/deepgemm
+	url = http://42.228.13.241:10068/zhangsongge/deepgemm.git
+[submodule "code/flashmla"]
+	path = code/flashmla
+	url = http://42.228.13.241:10068/dcutoolkit/deeplearing/flashmla.git
+[submodule "code/lightop"]
+	path = code/lightop
+	url = git@github.com:InJuly7/lightop.git
+[submodule "code/sglang-das"]
+	path = code/sglang-das
+	url = git@github.com:InJuly7/sglang-das.git

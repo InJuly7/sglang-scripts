@@ -81,7 +81,7 @@
 | 部署环境 / Tokenizers、OpenMP 与 Rayon CPU 线程 | `TOKENIZERS_PARALLELISM` | `false` |
 | 部署环境 / Tokenizers、OpenMP 与 Rayon CPU 线程 | `OMP_NUM_THREADS` | `1` |
 | 部署环境 / Tokenizers、OpenMP 与 Rayon CPU 线程 | `RAYON_NUM_THREADS` | `1` |
-| 部署环境 / Python 源码搜索路径（优先使用部署 checkout） | `PYTHONPATH` | `"${SGLANG_SOURCE_ROOT:-/home/work/code/sglang-das}/python${PYTHONPATH:+:${PYTHONPATH}}"` |
+| 部署环境 / Python 源码搜索路径（按运行模式切换） | `PYTHONPATH` | 默认固定为项目 `code/sglang-das/python`；`--images` 清除该变量，使用已安装的包 |
 
 ## Decode 独有环境变量
 

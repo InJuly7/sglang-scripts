@@ -6,6 +6,7 @@ set -eo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 LOG_ARGS=()
+RUNTIME_MODE=source
 NETWORK_ARGS=()
 USE_NETWORK=0
 
@@ -24,12 +25,10 @@ while (( $# > 0 )); do
                 printf '%s 需要值\n' "$1" >&2; exit 2
             fi
             LOG_ARGS+=("$1" "$2"); shift 2 ;;
-        --images|--dry-run) LOG_ARGS+=("$1"); shift ;;
-        --source)
-            LOG_ARGS+=("$1"); shift
-            if (( $# > 0 )) && [[ "$1" != -* ]]; then
-                LOG_ARGS+=("$1"); shift
-            fi ;;
+        --images|--source)
+            if [[ "$1" == --images ]]; then RUNTIME_MODE=images; else RUNTIME_MODE=source; fi
+            LOG_ARGS+=("$1"); shift ;;
+        --dry-run) LOG_ARGS+=("$1"); shift ;;
         -h|--help)
             cat <<'HELP'
 用法：bash launch_p.sh [参数]
@@ -39,7 +38,7 @@ while (( $# > 0 )); do
             调用 network.py；映射到本角色端口、socket 网卡和 Mooncake HCA。
             单节点 TP8/EP8 入口只支持 rank 0；默认 HTTP 绑定仍为 0.0.0.0。
   --container NAME             根据容器名配置记录镜像
-  --images | --source [DIR]    安装环境 / 源码版本（默认 images）
+  --source | --images          源码模式（默认）/ 已安装包模式；自动切换 PYTHONPATH
   --image-config FILE          镜像与容器名配置文件
   --log-dir DIR | --log-file FILE  指定日志目录或文件（文件追加写入）
   --dry-run                    只生成启动前日志，不启动 SGLang
@@ -171,8 +170,16 @@ export OMP_NUM_THREADS=1
 export RAYON_NUM_THREADS=1
 
 # 部署环境 / Python 源码搜索路径（优先使用部署 checkout）
-SGLANG_SOURCE="${SGLANG_SOURCE:-${SGLANG_SOURCE_ROOT:-${PROJECT_DIR}/code/sglang-das}}"
-export PYTHONPATH="${SGLANG_SOURCE}/python${PYTHONPATH:+:${PYTHONPATH}}"
+# 先设置环境，再启动日志工具；日志采集与服务进程继承相同的搜索路径。
+if [[ "${RUNTIME_MODE}" == images ]]; then
+    unset PYTHONPATH
+else
+    if [[ ! -f "${PROJECT_DIR}/code/sglang-das/python/sglang/__init__.py" ]]; then
+        printf 'SGLang 源码不存在：%s；请放置源码，或用 --images 使用已安装的包\n' "${PROJECT_DIR}/code/sglang-das" >&2
+        exit 2
+    fi
+    export PYTHONPATH="${PROJECT_DIR}/code/sglang-das/python"
+fi
 
 # ==================== 可选网络检测 ====================
 # 显式传入 FP8 默认端口 / HCA，避免 network.py 的 INT8 默认值改变配置。

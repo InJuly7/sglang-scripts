@@ -70,7 +70,7 @@ def print_source(explicit_path, module_path):
         module_file = Path(module_path).resolve() if module_path else None
 
     if module_file is None:
-        print("WARNING: 未找到 SGLang 源码，可用 --source /path/to/sglang-das 指定")
+        print("WARNING: 未找到 SGLang 源码，请检查项目的 code/sglang-das")
         return
     directory = module_file.parent
     root = git_value(directory, "rev-parse", "--show-toplevel")
@@ -90,7 +90,7 @@ def print_source(explicit_path, module_path):
     print(f"SOURCE_DIRTY={'unknown' if changes is None else bool(changes)}")
 
 
-def collect_environment(mode="images", source_dir="", environment=None, layout=None):
+def collect_environment(mode="source", source_dir="", environment=None, layout=None):
     environment = os.environ if environment is None else environment
     print("===== 软件环境 =====")
     print(f"MODE={mode}")
@@ -310,8 +310,8 @@ def main():
     default_log_dir = Path(launch_script).resolve().parent / "logs" if launch_script else project_dir / "logs"
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--images", action="store_true", help="只记录安装环境，不查询 Git（默认）")
-    modes.add_argument("--source", nargs="?", const="", help="记录源码版本，可指定源码目录")
+    modes.add_argument("--images", action="store_true", help="记录镜像环境，不查询 Git；运行环境由调用方设置")
+    modes.add_argument("--source", action="store_true", help="记录当前导入的 SGLang 源码 Git 信息（默认）；运行环境由调用方设置")
     destination = parser.add_mutually_exclusive_group()
     destination.add_argument("--log-dir", "--temp", default=str(default_log_dir),
                              help="日志目录，默认在启动脚本旁的 logs/；独立运行时为项目根目录 logs/")
@@ -326,7 +326,7 @@ def main():
     command = args.command
     if command[:1] == ["--"]:
         command = command[1:]
-    mode = "source" if args.source is not None else "images"
+    mode = "images" if args.images else "source"
     try:
         environment = image_environment(os.environ, args.container, args.image_config)
         # 入口自动传递自身路径，用户无需指定展示参数。
@@ -336,14 +336,12 @@ def main():
     if args.collect_env:
         if command or args.dry_run:
             parser.error("--collect-env 不能同时指定命令或 --dry-run")
-        collect_environment(mode, args.source or "", environment, layout)
+        collect_environment(mode, "", environment, layout)
         return 0
     if not command:
         parser.error("请在 -- 后指定要执行的命令")
-    if args.source and not Path(args.source).is_dir():
-        parser.error(f"源码目录不存在：{args.source}")
     try:
-        return run_logged(command, args.log_dir, mode, args.source or "", environment, layout, args.dry_run, args.log_file)
+        return run_logged(command, args.log_dir, mode, "", environment, layout, args.dry_run, args.log_file)
     except OSError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1

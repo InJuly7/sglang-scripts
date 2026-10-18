@@ -175,7 +175,7 @@ prefill/decode 表示 forward 阶段，PD prefill/PD decode 表示实例角色�
 | 日志文件与来源脚本 | `LOG_LAUNCH_SCRIPT` | 日志元数据 | 入口自动提供 | 入口/日志工具设置或用户提供 | 正在运行的入口脚本路径；日志工具只读其声明、注释和空行，作为排版顺序。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [launch_p.sh:341](/home/song/program/sglang-scripts/nmz/glm5.3_flash_int8/pd/launch_p.sh:341)<br>本项目工具实现 |
 | 日志文件与来源脚本 | `LOG_DIR` | 日志元数据 | 脚本旁 logs/ | 入口/日志工具设置或用户提供 | 日志目录；指定 --log-file 时取文件父目录。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [log_run.py:233](/home/song/program/sglang-scripts/log_run.py:233)<br>本项目工具实现 |
 | 日志文件与来源脚本 | `LOG_FILE` | 日志元数据 | 每次唯一文件 | 入口/日志工具设置或用户提供 | 本次日志路径；--log-file 可指定并追加写入。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [log_run.py:241](/home/song/program/sglang-scripts/log_run.py:241)<br>本项目工具实现 |
-| 日志文件与来源脚本 | `LOG_MODE` | 日志元数据 | images | 入口/日志工具设置或用户提供 | images/source 环境报告模式，与 prefill/decode 无关。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [log_run.py:325](/home/song/program/sglang-scripts/log_run.py:325)<br>本项目工具实现 |
+| 日志文件与来源脚本 | `LOG_MODE` | 日志元数据 | source | 入口/日志工具设置或用户提供 | source/images 运行与环境报告模式，默认 source；仅控制日志采集方式；PYTHONPATH 由服务启动脚本设置，与 prefill/decode 无关。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [log_run.py](/home/song/program/sglang-scripts/tools/log_run.py)<br>本项目工具实现 |
 
 ## 默认值与证据的使用方式
 
