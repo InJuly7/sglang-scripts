@@ -56,7 +56,7 @@ if (( USE_NETWORK )); then
     NETWORK_EXPORTS=$(python3 "${PROJECT_DIR}/tools/network.py" \
         --rank "${NODE_RANK:-0}" --port "${PORT:-30032}" \
         --dist-port "${DIST_PORT:-5000}" \
-        --ib-devices "${IB_DEVICES:-mlx5_0,mlx5_1,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7}" \
+        --ib-devices "${IB_DEVICES:-mlx5_0,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7,mlx5_8,mlx5_9}" \
         "${NETWORK_ARGS[@]}")
     eval "$NETWORK_EXPORTS"
 fi
@@ -72,6 +72,11 @@ NODE_RANK="${NODE_RANK:-0}"
 export TP_SIZE="${TP_SIZE:-8}"
 export DP_SIZE="${DP_SIZE:-8}"
 export EP_SIZE="${EP_SIZE:-8}"
+
+case "$EP_SIZE" in
+    16) export MEM_FRACTION_STATIC="${MEM_FRACTION_STATIC:-0.90}" ;;
+    *)  export MEM_FRACTION_STATIC="${MEM_FRACTION_STATIC:-0.80}" ;;
+esac
 
 for name in TP_SIZE DP_SIZE EP_SIZE NNODES; do
     if [[ ! "${!name}" =~ ^[1-9][0-9]*$ ]]; then
@@ -223,7 +228,7 @@ SERVER_ARGS=(
     --speculative-num-draft-tokens 6
 
     # 调度与内存 / token 预算、并发与显存
-    --mem-fraction-static 0.858
+    --mem-fraction-static "$MEM_FRACTION_STATIC"
     --chunked-prefill-size -1
     --max-running-requests 128
 

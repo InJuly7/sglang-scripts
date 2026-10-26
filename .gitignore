@@ -1,5 +1,9 @@
-# Local diagnostics and runtime logs
+# Local codex temp file
 diagnostics/
+reports/
+tests/
+**outputs/
+
 tmp/
 *.log
 
