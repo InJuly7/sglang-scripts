@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
+# 宿主机启动示例：手动修改以下变量可覆盖默认值。
+# HOST_USER="song" \
+# HOST_CODE_DIR="/public/home/apply_test/song/sglang-scripts" \
+# HOST_MODEL_DIR="/model" \
+# CONTAINER_IMAGE="42.228.13.241:5000/jenkins/model_test_env/sglang:0.5.18-ubuntu22.04-dtk26041-py3.10-20261022-1023" \
+# bash start_container.sh --create
 set -e
 
 case "${1:-}" in
   --create)
     # 宿主机执行：root 启动，保存宿主机身份。
     docker run -it \
-      --name glm53_int4_song \
+      --name "${CONTAINER_NAME:-glm53_int4_song}" \
       --user 0:0 \
-      -e HOST_USER="$(id -un)" \
+      -e HOST_USER="${HOST_USER:-song}" \
       -e HOST_UID="$(id -u)" \
       -e HOST_GID="$(id -g)" \
       --network host \
@@ -23,11 +29,11 @@ case "${1:-}" in
       --ulimit stack=-1:-1 \
       --ulimit memlock=-1:-1 \
       --ulimit nofile=1048576:1048576 \
-      -w /home/song/sglang-scripts/container \
-      -v /public/home/zhangsongge/sglang-scripts:/home/song/sglang-scripts \
+      -w /home/song/sglang-scripts/ \
+      -v "${HOST_CODE_DIR:-/public/home/apply_test/song/sglang-scripts}:/home/song/sglang-scripts" \
       -v /opt/hyhal:/opt/hyhal:ro \
-      -v /share/model/:/model:ro \
-      "42.228.13.241:5000/jenkins/model_test_env/sglang:0.5.18-ubuntu22.04-dtk26041-py3.10-20261016-0200" \
+      -v "${HOST_MODEL_DIR:-/model}:/model:ro" \
+      "${CONTAINER_IMAGE:-42.228.13.241:5000/jenkins/model_test_env/sglang:0.5.18-ubuntu22.04-dtk26041-py3.10-20261022-1023}" \
       bash
     ;;
   --change_host)
