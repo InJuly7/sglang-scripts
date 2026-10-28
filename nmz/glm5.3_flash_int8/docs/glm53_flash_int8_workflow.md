@@ -31,7 +31,7 @@ S5 启动 prefill EP8：
 ```shell
 NNODES=1 bash nmz/glm5.3_flash_int8/launch_p.sh \
   --network --rank 0 --interface enp10s0f4u1 \
-  --container glm53_flash_zsg --source
+  --source
 ```
 
 S7 启动 decode EP8：
@@ -39,7 +39,7 @@ S7 启动 decode EP8：
 ```shell
 TP_SIZE=8 DP_SIZE=8 EP_SIZE=8 NNODES=1 bash nmz/glm5.3_flash_int8/launch_d.sh \
   --network --rank 0 --interface enp10s0f4u1 \
-  --container glm53_flash_zsg --source
+  --source
 ```
 
 两端日志出现服务就绪后，在 S5 的新终端启动 router：
@@ -64,7 +64,7 @@ S5 启动 decode rank 0：
 ```shell
 TP_SIZE=16 DP_SIZE=16 EP_SIZE=16 NNODES=2 bash nmz/glm5.3_flash_int8/launch_d.sh --fake-prefill \
   --network --rank 0 --master 10.41.103.19 --interface enp10s0f4u1 \
-  --container glm53_flash_zsg --source
+  --source
 ```
 
 S7 启动 decode rank 1：
@@ -72,7 +72,7 @@ S7 启动 decode rank 1：
 ```shell
 TP_SIZE=16 DP_SIZE=16 EP_SIZE=16 NNODES=2 bash nmz/glm5.3_flash_int8/launch_d.sh --fake-prefill \
   --network --rank 1 --master 10.41.103.19 --interface enp10s0f4u1 \
-  --container glm53_flash_zsg --source
+  --source
 ```
 
 服务就绪后，在 S5 的新终端启动 decode 压测。默认输入 87040 token、输出 900 token，DP16，每个 DP 并发从 1 到 8。

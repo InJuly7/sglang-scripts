@@ -13,13 +13,13 @@ USE_NETWORK=0
 while (( $# > 0 )); do
     case "$1" in
         --network) USE_NETWORK=1; shift ;;
-        -r|--rank|--master|--interface|--port|--dist-port|--ib-devices)
+        --rank|--master|--interface|--port|--dist-port|--ib-devices)
             if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
                 printf '%s 需要值\n' "$1" >&2; exit 2
             fi
             USE_NETWORK=1
             NETWORK_ARGS+=("$1" "$2"); shift 2 ;;
-        --container|--image-config|--log-dir|--temp|--log-file)
+        --log-dir|--temp|--log-file)
             if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
                 printf '%s 需要值\n' "$1" >&2; exit 2
             fi
@@ -35,9 +35,8 @@ while (( $# > 0 )); do
   --network [-r RANK] [--master IP] [--interface IFACE]
             [--port PORT] [--dist-port PORT] [--ib-devices DEVICES]
             调用 network.py 检测并覆盖网络环境；以上任一参数也会启用检测。
-  --container NAME             根据容器名配置记录镜像
+  环境变量：CONTAINER_IMAGE 自动记录当前容器镜像
   --source | --images          源码模式（默认）/ 已安装包模式；自动切换 PYTHONPATH
-  --image-config FILE          镜像与容器名配置文件
   --log-dir DIR | --log-file FILE  指定日志目录或文件（文件追加写入）
   --dry-run                    只生成启动前日志，不启动 SGLang
 HELP
@@ -63,91 +62,112 @@ LOCAL_IP="${LOCAL_IP:-10.41.103.8}"
 PORT="${PORT:-30032}"
 MASTER_IP="${MASTER_IP:-${LOCAL_IP}}"
 DIST_PORT="${DIST_PORT:-5000}"
+BOOTSTRAP_PORT="${BOOTSTRAP_PORT:-8199}"
 NNODES="${NNODES:-1}"
 NODE_RANK="${NODE_RANK:-0}"
+MODEL_PATH="${MODEL_PATH:-/model/GLM-5.3-Channel-INT4-w4a8}"
+SOCKET_IFNAME="${SOCKET_IFNAME:-enp10s0f4u1}"
+IB_DEVICES="${IB_DEVICES:-mlx5_0,mlx5_1,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7}"
 
-# 模型路径保持 INT4 配置。
-MODEL_PATH="${MODEL_PATH:-/model/GLM-5.3-Channel-INT4-w4a16}"
+export NO_PROXY="*" no_proxy="*"
+# 让标准输出和标准错误不经过 Python 的缓冲，及时输出日志
+export PYTHONUNBUFFERED=1
 
-# 网络控制变量
-export SOCKET_IFNAME="${SOCKET_IFNAME:-enp10s0f4u1}"
-export IB_DEVICES="${IB_DEVICES:-mlx5_0,mlx5_1,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7}"
-
-# ==================== 环境变量：按功能与外部库分类 ====================
-
-# MTP / 接受长度策略
-# 使用真实接受长度，清除继承的模拟开关。
-unset SGLANG_SIMULATE_ACC_LEN SGLANG_SIMULATE_ACC_METHOD
-
-# MoE / 专家路由策略
-unset SGLANG_SIMULATE_UNIFORM_EXPERTS SGLANG_SIMULATE_ROUND_ROBIN_EXPERTS
-unset SGLANG_SIMULATED_EXPERT_BALANCE
-
-# 并行配置 / DP 调度同步
-export SGLANG_SCHEDULER_SKIP_ALL_GATHER=1
-
-# Attention / DSA top-k、MLA absorb 与 MQA
+# Sglang
 export SGLANG_OPT_USE_TOPK_V2=0
+export SGLANG_NSA_FUSE_TOPK=1
+export SGLANG_KVALLOC_KERNEL=1
+export SGLANG_GET_LAST_LOC=1
+export SGLANG_ENABLE_SPEC_V2=1
 export SGLANG_ENABLE_HCU_CONCAT_MLA_ABSORB_Q=1
-export SGLANG_NSA_MQA_LOGITS_MEMORY_BUDGET_GB="${SGLANG_NSA_MQA_LOGITS_MEMORY_BUDGET_GB:-2}"
-export SGLANG_DEQUANT_K_CACHE_BLOCK_T="${SGLANG_DEQUANT_K_CACHE_BLOCK_T:-16}"
-export SGLANG_DSA_MQA_SPLIT_BY_SEQ="${SGLANG_DSA_MQA_SPLIT_BY_SEQ:-1}"
+export SGLANG_NSA_MQA_LOGITS_MEMORY_BUDGET_GB=8
+export SGLANG_DEQUANT_K_CACHE_BLOCK_T=16
+export SGLANG_CREATE_EXTEND_AFTER_DECODE_SPEC_INFO=1
+export SGLANG_ASSIGN_EXTEND_CACHE_LOCS=1
+export SGLANG_ASSIGN_REQ_TO_TOKEN_POOL=1
+export SGLANG_CREATE_FLASHMLA_KV_INDICES_TRITON=1
+export SGLANG_CREATE_CHUNKED_PREFIX_CACHE_KV_INDICES=1
+export SGLANG_DEBUG_RADIX_CACHE_TIME=0
+export SGLANG_UVICORN_WORKER_HEALTHCHECK_TIMEOUT=120
+export SGLANG_DSA_MQA_SPLIT_BY_SEQ=1
 export SGLANG_DSA_HCU_REUSE_SORTED_TOPK=1
+export SGLANG_NSA_HCU_REUSE_SORTED_TOPK=1
+export SGLANG_SCHEDULER_SKIP_ALL_GATHER=1
+export SGLANG_DISAGGREGATION_ALL_CP_RANKS_TRANSFER=1
+export SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT=1200
+export SGLANG_NCCL_ALL_GATHER_IN_OVERLAP_SCHEDULER_SYNC_BATCH=1
+export SGL_CHUNKED_PREFIX_CACHE_THRESHOLD=0
+export SGLANG_SET_CPU_AFFINITY=1
+export USE_DCU_CUSTOM_ALLREDUCE=0
+export W8A8_SUPPORT_METHODS=3
+export ALLREDUCE_STREAM_WITH_COMPUTE=1
+export SGLANG_HCU_MEGA_MOE_RUNTIME=megamoe
+export SGLANG_OPT_DEEPGEMM_MEGA_MOE_NUM_MAX_TOKENS_PER_RANK=32768
+export SGLANG_HCU_W4A8_SHARED_OVERLAP=1
+export MEGAMOE_W4A8_LDS_SWIZZLE=1
+export MEGAMOE_W4A8_LOCAL_SCATTER=1
+export MEGAMOE_W4A8_HOST_SYNC_ROWS=1
+export K3_USE_ASM_TAIL_REDUCE=0
 
-# MoE / INT4 W4A8 权重布局与 TP 后端
+
+# NCCL
+export NCCL_MAX_NCHANNELS=16
+export NCCL_MIN_NCHANNELS=16
+export NCCL_IB_HCA="${IB_DEVICES}"
+export NCCL_SOCKET_IFNAME="${NCCL_SOCKET_IFNAME:-${SOCKET_IFNAME}}"
+export GLOO_SOCKET_IFNAME="${GLOO_SOCKET_IFNAME:-${SOCKET_IFNAME}}"
+
+# Lightop/Aiter
+export SGLANG_USE_LIGHTOP=1
+export LIGHTOP_MQA_LOGITS_BETA_FP8=1
+export SGLANG_USE_LIGHTOP_W4A8_MARLIN_MOE=0
+export SGLANG_USE_AITER_AR=0
+export SGLANG_ROCM_USE_AITER_MOE=0
+# export SGLANG_W4A8_TPMOE_BACKEND=aiter
+
+
+# DeepGEMM
+export SGLANG_USE_DEEPGEMM_MOE=1
 export SGLANG_USE_W4A8_CONTIGUOUS_HIPC=1
 
-# LightOp / INT4 MoE、DSA top-k 与稀疏 MQA
-export SGLANG_USE_LIGHTOP=1
-export SGLANG_USE_LIGHTOP_W4A8_MARLIN_MOE=0
-
-# DeepGEMM / MoE 算子
-export SGLANG_USE_DEEPGEMM_MOE=1
-
-# DeepEP / 可选 normal 通信配置
+# DeepEP
 DEEPEP_ARGS=()
-DEEPEP_CONFIG="${DEEPEP_CONFIG:-/home/glm5.3/int4/pd/ep_config.json}"
+DEEPEP_CONFIG="${DEEPEP_CONFIG:-${SCRIPT_DIR}/ep_config.json}"
 if [[ -f "${DEEPEP_CONFIG}" ]]; then
     DEEPEP_ARGS+=(--deepep-config "${DEEPEP_CONFIG}")
 fi
-
-# Mooncake / PD 传输与 bootstrap 超时
-export MC_TE_FILTERS="${IB_DEVICES}"
-export MC_GID_INDEX=0
-export MC_ENABLE_DEST_DEVICE_AFFINITY=1
-export SGLANG_DISAGGREGATION_ALL_CP_RANKS_TRANSFER=1
-export SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT=1200
-
-# ROCSHMEM / 拓扑与 RDMA 配置
 export ROCSHMEM_ALLOWED_IBV_DEVICES="${IB_DEVICES}"
 export ROCSHMEM_IB_GID_INDEX=0
 export ROCSHMEM_GDR_DISABLE_XDP=0
 
-# NCCL / RCCL 与 Gloo / socket 网卡与 IB 配置
-export NCCL_SOCKET_IFNAME="${NCCL_SOCKET_IFNAME:-${SOCKET_IFNAME}}"
-export GLOO_SOCKET_IFNAME="${GLOO_SOCKET_IFNAME:-${SOCKET_IFNAME}}"
-export NCCL_IB_HCA="${IB_DEVICES}"
+# Mooncake
+export MC_TE_FILTERS="${IB_DEVICES}"
+export MC_ALLOWED_IBV_DEVICES="${IB_DEVICES}"
+export MC_GID_INDEX=0
+export MC_ENABLE_DEST_DEVICE_AFFINITY=1
 
-# DCU / AllReduce stream
-export ALLREDUCE_STREAM_WITH_COMPUTE=1
 
-# HIP / kernel 提交、copy 与硬件队列
+# HIP/HSA/GPU
 export HIP_KERNEL_EVENT_SYSTENFENCE=1
 export HIP_KERNEL_BATCH_CEILING=100
-export GPU_FORCE_BLIT_COPY_SIZE=16
-
-# HIP Graph / runtime 参数
 export HIP_GRAPH_ACCUMULATE_DISPATCH=1
 export HIP_GRAPH_USE_CMD_CACHE=0
-
-# HSA / kernarg 与 AQL 队列
+export HIP_VISIBLE_DEVICES="0,1,2,3,4,5,6,7"
+export HIP_H2D_DISABLE_COPY_BUFFER=0
+export HIP_D2H_DISABLE_COPY_BUFFER=0
+export HIP_H2D_DIRECT_COPY_THRESHOLD=32768
+export HIP_H2D_HSAAPI_COPY_THRESHOLD=32768
+export HIP_D2H_DIRECT_COPY_THRESHOLD=512
+export HIP_D2H_HSAAPI_COPY_THRESHOLD=512
 export HSA_KERNARG_POOL_SIZE=8388608
+export HSA_FORCE_FINE_GRAIN_PCIE=1
 export ROC_AQL_QUEUE_SIZE=131072
-
-# glibc / static TLS
 export GLIBC_TUNABLES=glibc.rtld.optional_static_tls=0x40000
+export GPU_FORCE_BLIT_COPY_SIZE=16
+export GPU_MAX_HW_QUEUES=3
 
-# Python / 部署源码搜索路径
+
+# 部署源码搜索路径
 # 先设置环境，再启动日志工具；日志采集与服务进程继承相同的搜索路径。
 if [[ "${RUNTIME_MODE}" == images ]]; then
     unset PYTHONPATH
@@ -159,81 +179,61 @@ else
     export PYTHONPATH="${PROJECT_DIR}/code/sglang-das/python"
 fi
 
-# HTTP 客户端 / 代理绕过
-export NO_PROXY="*" no_proxy="*"
 
-# 服务与观测 / Uvicorn worker 健康检查
-export SGLANG_UVICORN_WORKER_HEALTHCHECK_TIMEOUT=120
-
-# ==================== 启动配置项：按功能分类 ====================
-# Bash 数组保留每个参数边界，不拼接命令字符串。
 SERVER_ARGS=(
-    # 模型与量化 / 加载、量化与上下文
+    # 模型/量化/sglang
     --model-path "${MODEL_PATH}"
     --trust-remote-code
     --context-length 1048576
-    --dtype bfloat16
-    --quantization slimquant_w4a8_marlin
-
-    # 并行布局 / TP、DP、EP、CP 与节点
-    --dist-init-addr "${MASTER_IP}:${DIST_PORT}"
-    --nnodes "$NNODES"
-    --node-rank "$NODE_RANK"
-    --tp-size 8
-    --ep-size 8
-    --moe-dense-tp-size 1
-    --attn-cp-size 8
-    --enable-prefill-cp
-    --cp-strategy interleave
-
-    # Attention / prefill 与 decode backend
-    --nsa-prefill-backend flashmla_sparse
-    --nsa-decode-backend flashmla_kv
-    --enable-dsa-cache-layer-split
-
-    # KV 与状态缓存 / dtype、page 与 prefix cache
-    --kv-cache-dtype fp8_e4m3
-    --page-size 64
-
-    # MoE 与通信 / DeepEP dispatch 与 combine
-    --moe-a2a-backend deepep
-    --deepep-mode normal
-    "${DEEPEP_ARGS[@]}"
-
-    # 推测解码 / EAGLE、draft 与 MTP
-    --json-model-override-args '{"index_share_for_mtp_iteration": false}'
-    --speculative-algorithm EAGLE
-    --speculative-num-steps 5
-    --speculative-eagle-topk 1
-    --speculative-num-draft-tokens 6
-
-    # 调度与内存 / token 预算、并发与显存
-    --mem-fraction-static 0.8
     --chunked-prefill-size 32768
     --max-prefill-tokens 32768
     --max-running-requests 96
-
-    # Graph 与执行 / capture
-    --disable-cuda-graph
-
-    # 通信与 PD / 角色、bootstrap 与 KV 传输
-    --disaggregation-mode prefill
-    --disaggregation-transfer-backend mooncake
-    --disaggregation-bootstrap-port 8199
-    --disaggregation-ib-device "${IB_DEVICES}"
-
-    # 服务与观测 / HTTP、parser、超时与指标
+    --dtype bfloat16
+    --quantization slimquant_w4a8_marlin
+    --page-size 64
     --host "${LOCAL_IP}"
     --port "${PORT}"
-    --enable-cache-report
+    --disable-cuda-graph
 
+    # 并行方式
+    --dist-init-addr "${MASTER_IP}:${DIST_PORT}"
+    --nnodes "$NNODES"
+    --node-rank "$NODE_RANK"
+    --attn-cp-size 8
+    --enable-nsa-prefill-context-parallel
+    --nsa-prefill-cp-mode round-robin-split
+    --tp-size 8
+    --moe-dense-tp-size 1
+    --ep-size 8
+
+    # Attention/KV cache
+    --kv-cache-dtype fp8_e4m3
+    --mem-fraction-static 0.85
+    --enable-cache-report
+    --enable-dsa-cache-layer-split
+    --nsa-prefill-backend flashmla_sparse
+
+    # DeepEP
+    --moe-a2a-backend megamoe
+    --deepep-mode normal
+    "${DEEPEP_ARGS[@]}"
+
+    # MTP
+    --json-model-override-args '{"index_share_for_mtp_iteration": false}'
+    --speculative-algorithm EAGLE
+    --speculative-num-steps 3
+    --speculative-eagle-topk 1
+    --speculative-num-draft-tokens 4
+
+    # pd disaggregation
+    --disaggregation-mode prefill
+    --disaggregation-transfer-backend mooncake
+    --disaggregation-bootstrap-port "${BOOTSTRAP_PORT}"
+    --disaggregation-ib-device "${IB_DEVICES}"
 )
 
-# ==================== 日志与启动 ====================
-# 基础变量交给日志工具，默认日志目录和工具参数与 INT8 模板相同。
+
 export LOCAL_IP PORT MASTER_IP DIST_PORT NNODES NODE_RANK MODEL_PATH
-export PYTHONUNBUFFERED=1
-# 自动提供入口路径，日志按本脚本的注释和声明顺序展示。
 export LOG_LAUNCH_SCRIPT="${SCRIPT_DIR}/$(basename -- "${BASH_SOURCE[0]}")"
 exec python3 "${PROJECT_DIR}/tools/log_run.py" "${LOG_ARGS[@]}" -- \
     python3 -m sglang.launch_server "${SERVER_ARGS[@]}"

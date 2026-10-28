@@ -21,7 +21,7 @@ bash nmz/glm53_flash_fp8/launch_p.sh --source --dry-run
 bash nmz/glm53_flash_fp8/launch_d.sh --log-file /tmp/glm53_flash_fp8_decode.log --dry-run
 ```
 
-默认源码模式，使用项目 `code/sglang-das/python` 并记录 Git；`--images` 清除 `PYTHONPATH`，改用已安装的 SGLang 包。日志默认写入当前模型目录的 `logs/`。`--container`、`--image-config`、`--images`、`--source`、`--log-dir`、`--temp`、`--log-file`、`--dry-run` 沿用现有入口。使用 `--container` 时，容器名需已配置在镜像配置文件中；原文镜像信息保存在原始资料中，不为它虚构容器名。
+默认源码模式，使用项目 `code/sglang-das/python` 并记录 Git；`--images` 清除 `PYTHONPATH`，改用已安装的 SGLang 包。日志默认写入当前模型目录的 `logs/`。`--images`、`--source`、`--log-dir`、`--temp`、`--log-file`、`--dry-run` 沿用现有入口。镜像信息直接读取容器环境变量 `CONTAINER_IMAGE`，由 `container/start_container.sh` 创建容器时注入。
 
 ## 可选网络检测
 

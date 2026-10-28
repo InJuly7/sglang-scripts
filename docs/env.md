@@ -170,8 +170,8 @@ prefill/decode 表示 forward 阶段，PD prefill/PD decode 表示实例角色�
 
 | 功能 | 环境变量 | 阶段 / 使用范围 | 源码默认 | 当前入口示例 | 作用与 sglang-das 源码文字提示 | 源码位置 / 证据边界 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 镜像 / 容器标识 | `CONTAINER_NAME` | 日志元数据 | 无默认 | 入口/日志工具设置或用户提供 | 用户提供的容器名；从 container_images.json 查 IMAGE_REF，不使用 HOSTNAME=S5 猜镜像。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [log_run.py:37](/home/song/program/sglang-scripts/log_run.py:37)<br>本项目工具实现 |
-| 镜像 / 容器标识 | `IMAGE_REF` | 日志元数据 | 无默认 | 入口/日志工具设置或用户提供 | 用户维护的镜像引用，用于记录软件环境；不是 SGLang 参数。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [log_run.py:44](/home/song/program/sglang-scripts/log_run.py:44)<br>本项目工具实现 |
+| 镜像 / 容器标识 | `CONTAINER_NAME` | 日志元数据 | 无默认 | 入口/日志工具设置或用户提供 | 可选的容器名环境变量，仅记录，不用于查找镜像。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [log_run.py:37](/home/song/program/sglang-scripts/log_run.py:37)<br>本项目工具实现 |
+| 镜像 / 容器标识 | `CONTAINER_IMAGE` | 日志元数据 | 无默认 | 入口/日志工具设置或用户提供 | 容器创建脚本 start_container.sh 注入的实际镜像引用，日志工具直接读取；未设置时记录为 <未提供>。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [log_run.py:44](/home/song/program/sglang-scripts/log_run.py:44)<br>本项目工具实现 |
 | 日志文件与来源脚本 | `LOG_LAUNCH_SCRIPT` | 日志元数据 | 入口自动提供 | 入口/日志工具设置或用户提供 | 正在运行的入口脚本路径；日志工具只读其声明、注释和空行，作为排版顺序。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [launch_p.sh:341](/home/song/program/sglang-scripts/nmz/glm5.3_flash_int8/pd/launch_p.sh:341)<br>本项目工具实现 |
 | 日志文件与来源脚本 | `LOG_DIR` | 日志元数据 | 脚本旁 logs/ | 入口/日志工具设置或用户提供 | 日志目录；指定 --log-file 时取文件父目录。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [log_run.py:233](/home/song/program/sglang-scripts/log_run.py:233)<br>本项目工具实现 |
 | 日志文件与来源脚本 | `LOG_FILE` | 日志元数据 | 每次唯一文件 | 入口/日志工具设置或用户提供 | 本次日志路径；--log-file 可指定并追加写入。<br>**源码提示：** sglang-das 无读取点；这是本项目入口与日志工具的通信信息。 | [log_run.py:241](/home/song/program/sglang-scripts/log_run.py:241)<br>本项目工具实现 |

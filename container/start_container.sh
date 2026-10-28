@@ -3,16 +3,18 @@
 # HOST_USER="song" \
 # HOST_CODE_DIR="/public/home/apply_test/song/sglang-scripts" \
 # HOST_MODEL_DIR="/model" \
-# CONTAINER_IMAGE="42.228.13.241:5000/jenkins/model_test_env/sglang:0.5.18-ubuntu22.04-dtk26041-py3.10-20261022-1023" \
+# CONTAINER_IMAGE="42.228.13.241:5000/jenkins/model_test_env/sglang:0.5.18-ubuntu22.04-dtk2604-py3.10-20260923-0157" \
 # bash start_container.sh --create
 set -e
 
 case "${1:-}" in
   --create)
+    CONTAINER_IMAGE="${CONTAINER_IMAGE:-42.228.13.241:5000/jenkins/model_test_env/sglang:0.5.18-ubuntu22.04-dtk26041-py3.10-20261022-1023}"
     # 宿主机执行：root 启动，保存宿主机身份。
     docker run -it \
       --name "${CONTAINER_NAME:-glm53_int4_song}" \
       --user 0:0 \
+      -e CONTAINER_IMAGE="$CONTAINER_IMAGE" \
       -e HOST_USER="${HOST_USER:-song}" \
       -e HOST_UID="$(id -u)" \
       -e HOST_GID="$(id -g)" \
@@ -33,7 +35,7 @@ case "${1:-}" in
       -v "${HOST_CODE_DIR:-/public/home/apply_test/song/sglang-scripts}:/home/song/sglang-scripts" \
       -v /opt/hyhal:/opt/hyhal:ro \
       -v "${HOST_MODEL_DIR:-/model}:/model:ro" \
-      "${CONTAINER_IMAGE:-42.228.13.241:5000/jenkins/model_test_env/sglang:0.5.18-ubuntu22.04-dtk26041-py3.10-20261022-1023}" \
+      "$CONTAINER_IMAGE" \
       bash
     ;;
   --change_host)

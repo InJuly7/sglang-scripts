@@ -8,8 +8,7 @@
 sglang-scripts/
 ├── code/                       # 源码：sglang-das、DeepEP、LightOP、DeepGEMM 等
 ├── container/                  # 镜像、容器配置与启动命令
-│   ├── container_images.json   # 镜像与容器列表
-│   └── start_docker.sh         # 启动容器
+│   └── start_container.sh      # 启动容器并设置 CONTAINER_IMAGE
 ├── nmz/                        # 按模型组织的服务配置
 │   └── <模型名>/
 │       ├── launch_ifb*.sh      # IFB 启动脚本
@@ -62,7 +61,7 @@ sglang-scripts/
 
 - **服务运行模式**：默认源码模式，`PYTHONPATH` 固定为项目的 `code/sglang-das/python`，记录 Git commit / branch；传 `--images` 时清除 `PYTHONPATH`，使用已安装的 SGLang 包，不查询 Git。
 - **服务日志**：默认写到 `nmz/<模型名>/logs/`；可用 `--log-dir DIR` 或 `--log-file FILE` 覆盖。
-- **镜像记录**：日志工具默认读取 `container/container_images.json`。
+- **镜像记录**：日志工具直接读取容器环境变量 `CONTAINER_IMAGE`，由 `container/start_container.sh` 创建容器时注入；未设置时记录为 `<未提供>`。
 - **路径切换**：由各服务启动脚本设置并 export `PYTHONPATH`（`--images` 时 unset）；`tools/log_run.py` 只读取、记录并传递继承的环境。`--source` 可显式选择源码模式，不再接收目录参数。
 - **测试与路由日志**：分别保存在 `perf/bench_*` 和 `router/logs/`。
 

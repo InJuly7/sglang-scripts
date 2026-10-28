@@ -6,7 +6,6 @@ import contextlib
 from datetime import datetime
 import importlib.metadata
 import importlib.util
-import json
 import os
 from pathlib import Path
 import re
@@ -16,33 +15,6 @@ import signal
 import tempfile
 import subprocess
 import sys
-
-
-def image_environment(environment, container, config_path):
-    """根据用户维护的镜像→容器名配置补充环境，无需访问 Docker。"""
-    config = json.loads(Path(config_path).read_text())
-    if not isinstance(config, dict):
-        raise ValueError("镜像配置必须是 JSON 对象：镜像引用 → 容器名列表")
-    images = {}
-    for image, containers in config.items():
-        if not image.strip() or not isinstance(containers, list) or not containers:
-            raise ValueError("每个镜像必须对应一个非空容器名列表")
-        for name in containers:
-            if not isinstance(name, str) or not name.strip():
-                raise ValueError("容器名必须是非空字符串")
-            if name in images:
-                raise ValueError(f"容器名重复配置：{name}")
-            images[name] = image
-    result = dict(environment)
-    name = container or result.get("CONTAINER_NAME")
-    if name:
-        if name not in images:
-            raise ValueError(f"镜像配置中没有容器：{name}")
-    elif socket.gethostname() in images:
-        name = socket.gethostname()
-    if name:
-        result.update(CONTAINER_NAME=name, IMAGE_REF=images[name])
-    return result
 
 
 def git_value(directory, *arguments):
@@ -94,10 +66,10 @@ def collect_environment(mode="source", source_dir="", environment=None, layout=N
     environment = os.environ if environment is None else environment
     print("===== 软件环境 =====")
     print(f"MODE={mode}")
-    # hostname 与容器名分开记录；镜像引用来自用户维护的配置。
+    # 镜像由容器创建脚本通过 CONTAINER_IMAGE 环境变量传入。
     print(f"HOSTNAME={socket.gethostname()}")
     print(f"CONTAINER_NAME={environment.get('CONTAINER_NAME', '<未提供>')}")
-    print(f"IMAGE_REF={environment.get('IMAGE_REF', '<未提供>')}")
+    print(f"CONTAINER_IMAGE={environment.get('CONTAINER_IMAGE', '<未提供>')}")
     print(f"PYTHON={sys.executable} {sys.version.split()[0]}")
     # 查询顶层包位置，不导入 SGLang，不触发 GPU 初始化。
     spec = importlib.util.find_spec("sglang")
@@ -317,9 +289,6 @@ def main():
                              help="日志目录，默认在启动脚本旁的 logs/；独立运行时为项目根目录 logs/")
     destination.add_argument("--log-file", help="指定日志文件，追加写入")
     parser.add_argument("--collect-env", action="store_true", help="仅输出当前环境，不启动命令或创建日志")
-    parser.add_argument("--container", help="配置中的容器名，默认读取 CONTAINER_NAME 或匹配 hostname")
-    parser.add_argument("--image-config", default=str(project_dir / "container" / "container_images.json"),
-                        help="镜像引用 → 容器名列表的 JSON 配置")
     parser.add_argument("--dry-run", action="store_true", help="只记录环境和命令，不执行服务")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="-- 后填写要执行的命令")
     args = parser.parse_args()
@@ -328,7 +297,7 @@ def main():
         command = command[1:]
     mode = "images" if args.images else "source"
     try:
-        environment = image_environment(os.environ, args.container, args.image_config)
+        environment = dict(os.environ)
         # 入口自动传递自身路径，用户无需指定展示参数。
         layout = read_layout(environment.get("LOG_LAUNCH_SCRIPT"))
     except (OSError, ValueError) as error:

@@ -1,10 +1,6 @@
 # Local codex temp file
-diagnostics/
-reports/
-tests/
-**outputs/
+codex-output/
 
-tmp/
 *.log
 
 # Python caches and virtual environments

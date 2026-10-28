@@ -21,7 +21,7 @@ while (( $# > 0 )); do
             fi
             USE_NETWORK=1
             NETWORK_ARGS+=("$1" "$2"); shift 2 ;;
-        --container|--image-config|--log-dir|--temp|--log-file)
+        --log-dir|--temp|--log-file)
             if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
                 printf '%s 需要值\n' "$1" >&2; exit 2
             fi
@@ -40,9 +40,8 @@ while (( $# > 0 )); do
   --network [-r RANK] [--master IP] [--interface IFACE]
             [--port PORT] [--dist-port PORT] [--ib-devices DEVICES]
             调用 network.py 检测并覆盖网络环境；以上任一参数也会启用检测。
-  --container NAME             根据容器名配置记录镜像
+  环境变量：CONTAINER_IMAGE 自动记录当前容器镜像
   --source | --images          源码模式（默认）/ 已安装包模式；自动切换 PYTHONPATH
-  --image-config FILE          镜像与容器名配置文件
   --log-dir DIR | --log-file FILE  指定日志目录或文件（文件追加写入）
   --dry-run                    只生成启动前日志，不启动 SGLang
 HELP

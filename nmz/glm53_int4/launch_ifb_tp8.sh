@@ -19,7 +19,7 @@ while (( $# > 0 )); do
             fi
             USE_NETWORK=1
             NETWORK_ARGS+=("$1" "$2"); shift 2 ;;
-        --container|--image-config|--log-dir|--temp|--log-file)
+        --log-dir|--temp|--log-file)
             if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
                 printf '%s 需要值\n' "$1" >&2; exit 2
             fi
@@ -35,9 +35,8 @@ while (( $# > 0 )); do
   --network [-r RANK] [--master IP] [--interface IFACE]
             [--port PORT] [--dist-port PORT] [--ib-devices DEVICES]
             调用 network.py 检测并覆盖网络环境；以上任一参数也会启用检测。
-  --container NAME             根据容器名配置记录镜像
+  环境变量：CONTAINER_IMAGE 自动记录当前容器镜像
   --source | --images          源码模式（默认）/ 已安装包模式；自动切换 PYTHONPATH
-  --image-config FILE          镜像与容器名配置文件
   --log-dir DIR | --log-file FILE  指定日志目录或文件（文件追加写入）
   --dry-run                    只生成启动前日志，不启动 SGLang
 HELP
@@ -83,7 +82,7 @@ unset SGLANG_SIMULATE_ACC_LEN SGLANG_SIMULATE_ACC_METHOD
 unset SGLANG_SIMULATE_UNIFORM_EXPERTS SGLANG_SIMULATE_ROUND_ROBIN_EXPERTS
 unset SGLANG_SIMULATED_EXPERT_BALANCE
 
-# Attention / DSA top-k、MLA absorb 与 MQA
+# Attention / DSA top-k MLA absorb 与 MQA
 export SGLANG_OPT_USE_TOPK_V2=0
 export SGLANG_ENABLE_HCU_CONCAT_MLA_ABSORB_Q=1
 export SGLANG_NSA_MQA_LOGITS_MEMORY_BUDGET_GB="${SGLANG_NSA_MQA_LOGITS_MEMORY_BUDGET_GB:-2}"
@@ -94,7 +93,7 @@ export SGLANG_DSA_MQA_SPLIT_BY_SEQ="${SGLANG_DSA_MQA_SPLIT_BY_SEQ:-1}"
 export SGLANG_W4A8_TPMOE_BACKEND=lightop
 export SGLANG_OPT_SWIGLU_CLAMP_FUSION=0
 
-# LightOp / INT4 MoE、DSA top-k 与稀疏 MQA
+# LightOp / INT4 MoE DSA top-k 与稀疏 MQA
 export SGLANG_USE_LIGHTOP=1
 export SGLANG_USE_LIGHTOP_W4A8_MARLIN_MOE=1
 export SGLANG_DSA_HCU_LIGHTOP_MASK_TOPK=1
@@ -113,7 +112,7 @@ export NCCL_IB_DISABLE=1
 # DCU / AllReduce stream
 export ALLREDUCE_STREAM_WITH_COMPUTE=1
 
-# HIP / kernel 提交、copy 与硬件队列
+# HIP / kernel 提交 copy 与硬件队列
 export HIP_BUFFER_EXTRA_SIZE=0
 export HIP_KERNEL_EVENT_SYSTENFENCE=1
 export HIP_KERNEL_BATCH_CEILING=100
@@ -154,14 +153,14 @@ export SGLANG_UVICORN_WORKER_HEALTHCHECK_TIMEOUT=120
 # ==================== 启动配置项：按功能分类 ====================
 # Bash 数组保留每个参数边界，不拼接命令字符串。
 SERVER_ARGS=(
-    # 模型与量化 / 加载、量化与上下文
+    # 模型与量化 / 加载 量化与上下文
     --model-path "${MODEL_PATH}"
     --trust-remote-code
     --context-length 1048576
     --dtype bfloat16
     --quantization slimquant_w4a8_marlin
 
-    # 并行布局 / TP、DP、EP、CP 与节点
+    # 并行布局 / TP DP EP CP 与节点
     --dist-init-addr "${MASTER_IP}:${DIST_PORT}"
     --nnodes "$NNODES"
     --node-rank "$NODE_RANK"
@@ -172,18 +171,18 @@ SERVER_ARGS=(
     --nsa-prefill-backend flashmla_sparse
     --nsa-decode-backend flashmla_kv
 
-    # KV 与状态缓存 / dtype、page 与 prefix cache
+    # KV 与状态缓存 / dtype page 与 prefix cache
     --kv-cache-dtype fp8_e4m3
     --page-size 64
 
-    # 推测解码 / EAGLE、draft 与 MTP
+    # 推测解码 / EAGLE draft 与 MTP
     --json-model-override-args '{"index_share_for_mtp_iteration": false}'
     --speculative-algorithm EAGLE
     --speculative-num-steps 5
     --speculative-eagle-topk 1
     --speculative-num-draft-tokens 6
 
-    # 调度与内存 / token 预算、并发与显存
+    # 调度与内存 / token 预算 并发与显存
     --mem-fraction-static 0.84
     --chunked-prefill-size 32768
     --max-prefill-tokens 32768
@@ -192,7 +191,7 @@ SERVER_ARGS=(
     # Graph 与执行 / capture
     --cuda-graph-max-bs 8
 
-    # 服务与观测 / HTTP、parser、超时与指标
+    # 服务与观测 / HTTP parser 超时与指标
     --host "${LOCAL_IP}"
     --port "${PORT}"
     --reasoning-parser glm45
