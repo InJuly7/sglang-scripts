@@ -190,7 +190,7 @@ export ROCSHMEM_ALLOWED_IBV_DEVICES="${IB_DEVICES}"
 export ROCSHMEM_IB_GID_INDEX=0
 export ROCSHMEM_GDR_DISABLE_XDP=0
 export ROCSHMEM_BOOTSTRAP_SOCKET_IFNAME="${SOCKET_IFNAME}"
-export SGLANG_DEEPEP_NUM_MAX_DISPATCH_TOKENS_PER_RANK=64
+export SGLANG_DEEPEP_NUM_MAX_DISPATCH_TOKENS_PER_RANK=256
 export DEEPEP_ENABLE_LL_LAYERED_OPT=1
 
 # Mooncake
@@ -247,7 +247,8 @@ SERVER_ARGS=(
 
     # Attention/KV cache
     --kv-cache-dtype fp8_e4m3
-    --disable-radix-cache
+    # --disable-radix-cache
+    --disaggregation-decode-enable-radix-cache
     --mem-fraction-static "${MEM_FRACTION_STATIC}"
     --enable-cache-report
     --nsa-decode-backend flashmla_kv
