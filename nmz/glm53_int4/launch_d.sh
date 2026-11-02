@@ -25,6 +25,11 @@ NNODES="${NNODES:-}"
 while (( $# > 0 )); do
     case "$1" in
         --fake-prefill) TRANSFER_BACKEND=fake; shift ;;
+        --master-ip)
+            if (( $# < 2 )) || [[ -z "$2" || "$2" == -* ]]; then
+                printf '%s 需要主节点 IP\n' "$1" >&2; exit 2
+            fi
+            MASTER_IP="$2"; shift 2 ;;
         --rank|-r)
             if (( $# < 2 )) || [[ ! "$2" =~ ^(0|[1-9][0-9]*)$ ]]; then
                 printf '%s 需要非负整数\n' "$1" >&2; exit 2
@@ -78,12 +83,13 @@ while (( $# > 0 )); do
             并行参数命令行优先于环境变量和脚本默认值。
   --rank RANK | -r RANK       设置 NODE_RANK（非负整数，默认 0）
   --nodes NODES | -n NODES    设置 NNODES（正整数，默认 1）
+  --master-ip IP             设置 MASTER_IP，覆盖同名环境变量
             命令行优先于同名环境变量；非零 rank 必须设置 MASTER_IP。
   --network [--ib-devices DEVICES] [--socket-ifname IFACE] [--local-ip IP]
             只检测值为空的项；脚本默认值或显式指定的值直接使用。
             这三个参数任意一个也会启用网络工具。
             支持同名环境变量 IB_DEVICES、SOCKET_IFNAME、LOCAL_IP；命令行优先。
-            端口、MASTER_IP 由 Shell 环境变量配置；NODE_RANK 可用 --rank 设置。
+            端口由 Shell 环境变量配置；MASTER_IP 可用 --master-ip 设置。
             NODE_RANK > 0 时必须显式设置非空 MASTER_IP。
   环境变量：CONTAINER_IMAGE 自动记录当前容器镜像
   --source | --images          源码模式（默认）/ 已安装包模式；自动切换 PYTHONPATH

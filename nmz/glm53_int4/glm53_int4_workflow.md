@@ -58,7 +58,7 @@
 
 网络配置支持 `--local-ip`, `--socket-ifname`, `--ib-devices` 或对应环境变量. 默认启用网络工具, 网络工具保留已指定的值, 仅自动检测空项. IB 设备根据 ibstat 的 Active/LinkUp 端口检测.
 
-`NODE_RANK` 和 `NNODES` 默认均为空, 需通过环境变量或 `--rank`, `--nodes` 指定. rank 0 的 `MASTER_IP` 默认跟随最终的 `LOCAL_IP`, 其他节点需设置 rank 0 的 IP.
+`NODE_RANK` 和 `NNODES` 默认均为空, 需通过环境变量或 `--rank`, `--nodes` 指定. rank 0 的 `MASTER_IP` 默认跟随最终的 `LOCAL_IP`, 其他节点需设置 rank 0 的 IP。Decode 入口支持 `--master-ip IP` 设置 `MASTER_IP`，命令行优先于同名环境变量。
 
 `--source` 使用项目的 `code/sglang-das/python`, `--images` 清除 `PYTHONPATH` 后使用当前环境中已安装的包. `--dry-run` 只记录配置和启动命令, 不启动 SGLang. `--log-file` 追加写入指定文件.
 
