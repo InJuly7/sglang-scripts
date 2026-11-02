@@ -30,11 +30,13 @@
 在仓库根目录执行，将 `S3` 换成目标节点。
 
 ```bash
-# 检测默认网卡和 IP
-ssh S3 'python3 - -r 0 --format json' < tools/network.py
+# 检测默认网卡、IP 和活动 IB/RoCE 设备（目标节点需安装 ibstat）
+ssh S3 'python3 - --format json' < tools/network.py
 
 # 查看到另一节点实际走的网卡
 ssh S3 'ip route get 10.41.103.19'
 ```
 
-结果中：`LOCAL_IP` 是 IP，`SOCKET_IFNAME` 是默认网卡，`dev` 是到目标节点实际走的网卡。
+结果中：`LOCAL_IP` 是 IP，`SOCKET_IFNAME` 是默认网卡，`IB_DEVICES` 是 `ibstat` 中至少一个端口同时满足 `State: Active` 和 `Physical state: LinkUp` 的设备名，以逗号分隔（包含 Ethernet/RoCE）。`dev` 是到目标节点实际走的网卡。
+
+工具只输出这三个变量；端口、节点编号、主节点 IP、NCCL/Gloo 网卡由外部 Shell 配置。可通过 `--ib-devices`、`--socket-ifname`、`--local-ip` 直接指定对应值，跳过该项检测。需要自动检测 IB 设备时，没有活动设备或 `ibstat` 不可用会导致检测失败。

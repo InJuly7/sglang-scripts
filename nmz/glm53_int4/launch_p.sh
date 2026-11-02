@@ -1,24 +1,61 @@
 #!/usr/bin/env bash
 set -eo pipefail
 
-# 服务配置与启动总入口；网络检测和日志实现由独立 Python 工具负责。
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 LOG_ARGS=()
 RUNTIME_MODE=source
-NETWORK_ARGS=()
-USE_NETWORK=0
+USE_NETWORK=1
+LOCAL_IP="${LOCAL_IP-}"
+PORT="${PORT:-30032}"
+MASTER_IP="${MASTER_IP:-}"
+DIST_PORT="${DIST_PORT:-5000}"
+BOOTSTRAP_PORT="${BOOTSTRAP_PORT:-8199}"
+MODEL_PATH="${MODEL_PATH:-/model/GLM-5.3-Channel-INT4-w4a8}"
+SOCKET_IFNAME="${SOCKET_IFNAME-}"
+IB_DEVICES="${IB_DEVICES-}"
+NODE_RANK="${NODE_RANK:-}"
+NNODES="${NNODES:-}"
+CP_SIZE="${CP_SIZE:-8}"
+TP_SIZE="${TP_SIZE:-8}"
+PP_SIZE="${PP_SIZE:-1}"
+EP_SIZE="${EP_SIZE:-8}"
 
-# 可选工具参数；不传网络参数时直接使用下面的默认网络配置。
 while (( $# > 0 )); do
     case "$1" in
+        --rank|-r)
+            if (( $# < 2 )) || [[ ! "$2" =~ ^(0|[1-9][0-9]*)$ ]]; then
+                printf '%s 需要非负整数\n' "$1" >&2; exit 2
+            fi
+            NODE_RANK="$2"; shift 2 ;;
+        --nodes|-n)
+            if (( $# < 2 )) || [[ ! "$2" =~ ^[1-9][0-9]*$ ]]; then
+                printf '%s 需要正整数\n' "$1" >&2; exit 2
+            fi
+            NNODES="$2"; shift 2 ;;
+        --tp|--ep|--cp|--pp)
+            if (( $# < 2 )) || [[ ! "$2" =~ ^[1-9][0-9]*$ ]]; then
+                printf '%s 需要正整数\n' "$1" >&2; exit 2
+            fi
+            case "$1" in
+                --tp) TP_SIZE="$2" ;;
+                --pp) PP_SIZE="$2" ;;
+                --ep) EP_SIZE="$2" ;;
+                --cp) CP_SIZE="$2" ;;
+            esac
+            shift 2 ;;
         --network) USE_NETWORK=1; shift ;;
-        --rank|--master|--interface|--port|--dist-port|--ib-devices)
+        --ib-devices|--socket-ifname|--local-ip)
             if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
                 printf '%s 需要值\n' "$1" >&2; exit 2
             fi
             USE_NETWORK=1
-            NETWORK_ARGS+=("$1" "$2"); shift 2 ;;
+            case "$1" in
+                --ib-devices) IB_DEVICES="$2" ;;
+                --socket-ifname) SOCKET_IFNAME="$2" ;;
+                --local-ip) LOCAL_IP="$2" ;;
+            esac
+            shift 2 ;;
         --log-dir|--temp|--log-file)
             if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
                 printf '%s 需要值\n' "$1" >&2; exit 2
@@ -31,10 +68,22 @@ while (( $# > 0 )); do
         -h|--help)
             cat <<'HELP'
 用法：bash launch_p.sh [参数]
-  默认：使用脚本中的网络值，日志写到当前模型目录的 logs/。
-  --network [-r RANK] [--master IP] [--interface IFACE]
-            [--port PORT] [--dist-port PORT] [--ib-devices DEVICES]
-            调用 network.py 检测并覆盖网络环境；以上任一参数也会启用检测。
+  默认：使用脚本中的网络值，日志写到 codex-output/MMDD/glm53_int4_pd/脚本名_HHMMSS.log。
+  环境变量：CP_SIZE=8，TP_SIZE=8，EP_SIZE=8，PP_SIZE=1；分别独立设置。
+  --pp SIZE                设置 PP_SIZE（正整数，默认 1）
+  --tp SIZE           设置 TP_SIZE（正整数）
+  --ep SIZE           设置 EP_SIZE（正整数）
+  --cp SIZE           设置 CP_SIZE（正整数）
+            并行参数命令行优先于环境变量和脚本默认值。
+  --rank RANK | -r RANK       设置 NODE_RANK（非负整数，默认 0）
+  --nodes NODES | -n NODES    设置 NNODES（正整数，默认 1）
+            命令行优先于同名环境变量；非零 rank 必须设置 MASTER_IP。
+  --network [--ib-devices DEVICES] [--socket-ifname IFACE] [--local-ip IP]
+            只检测值为空的项；脚本默认值或显式指定的值直接使用。
+            这三个参数任意一个也会启用网络工具。
+            支持同名环境变量 IB_DEVICES、SOCKET_IFNAME、LOCAL_IP；命令行优先。
+            端口、MASTER_IP 由 Shell 环境变量配置；NODE_RANK 可用 --rank 设置。
+            NODE_RANK > 0 时必须显式设置非空 MASTER_IP。
   环境变量：CONTAINER_IMAGE 自动记录当前容器镜像
   --source | --images          源码模式（默认）/ 已安装包模式；自动切换 PYTHONPATH
   --log-dir DIR | --log-file FILE  指定日志目录或文件（文件追加写入）
@@ -45,32 +94,37 @@ HELP
     esac
 done
 
+
+if [[ "$NODE_RANK" != 0 && -z "${MASTER_IP:-}" ]]; then
+    printf '%s\n' 'NODE_RANK > 0 时必须手动设置 MASTER_IP（rank 0 的 IP）' >&2
+    exit 2
+fi
+
 if (( USE_NETWORK )); then
-    # 显式提供角色端口，避免 network.py 的默认端口覆盖 INT4 配置。
-    # 网卡/IP 检测和参数接口与 INT8 模板相同。
     NETWORK_EXPORTS=$(python3 "${PROJECT_DIR}/tools/network.py" \
-        --rank "${NODE_RANK:-0}" --port "${PORT:-30032}" \
-        --dist-port "${DIST_PORT:-5000}" \
-        --ib-devices "${IB_DEVICES:-mlx5_0,mlx5_1,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7}" \
-        "${NETWORK_ARGS[@]}")
+        --ib-devices "$IB_DEVICES" \
+        --socket-ifname "$SOCKET_IFNAME" \
+        --local-ip "$LOCAL_IP")
     eval "$NETWORK_EXPORTS"
 fi
 
-# ==================== 基础变量 ====================
-# 默认地址保留原角色所在节点；更换机器通过网络参数或环境变量覆盖。
-LOCAL_IP="${LOCAL_IP:-10.41.103.8}"
-PORT="${PORT:-30032}"
-MASTER_IP="${MASTER_IP:-${LOCAL_IP}}"
-DIST_PORT="${DIST_PORT:-5000}"
-BOOTSTRAP_PORT="${BOOTSTRAP_PORT:-8199}"
-NNODES="${NNODES:-1}"
-NODE_RANK="${NODE_RANK:-0}"
-MODEL_PATH="${MODEL_PATH:-/model/GLM-5.3-Channel-INT4-w4a8}"
-SOCKET_IFNAME="${SOCKET_IFNAME:-enp10s0f4u1}"
-IB_DEVICES="${IB_DEVICES:-mlx5_0,mlx5_1,mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7}"
+if [[ "$NODE_RANK" == 0 ]]; then
+    MASTER_IP="${MASTER_IP:-${LOCAL_IP}}"
+fi
 
+if [[ "${RUNTIME_MODE}" == images ]]; then
+    unset PYTHONPATH
+else
+    if [[ ! -f "${PROJECT_DIR}/code/sglang-das/python/sglang/__init__.py" ]]; then
+        printf 'SGLang 源码不存在：%s；请放置源码，或用 --images 使用已安装的包\n' "${PROJECT_DIR}/code/sglang-das" >&2
+        exit 2
+    fi
+    export PYTHONPATH="${PROJECT_DIR}/code/sglang-das/python"
+fi
+
+
+# ==================== 环境变量 ====================
 export NO_PROXY="*" no_proxy="*"
-# 让标准输出和标准错误不经过 Python 的缓冲，及时输出日志
 export PYTHONUNBUFFERED=1
 
 # Sglang
@@ -167,21 +221,8 @@ export GPU_FORCE_BLIT_COPY_SIZE=16
 export GPU_MAX_HW_QUEUES=3
 
 
-# 部署源码搜索路径
-# 先设置环境，再启动日志工具；日志采集与服务进程继承相同的搜索路径。
-if [[ "${RUNTIME_MODE}" == images ]]; then
-    unset PYTHONPATH
-else
-    if [[ ! -f "${PROJECT_DIR}/code/sglang-das/python/sglang/__init__.py" ]]; then
-        printf 'SGLang 源码不存在：%s；请放置源码，或用 --images 使用已安装的包\n' "${PROJECT_DIR}/code/sglang-das" >&2
-        exit 2
-    fi
-    export PYTHONPATH="${PROJECT_DIR}/code/sglang-das/python"
-fi
-
-
 SERVER_ARGS=(
-    # 模型/量化/sglang
+    # Model/Quantization/Sglang
     --model-path "${MODEL_PATH}"
     --trust-remote-code
     --context-length 1048576
@@ -195,16 +236,17 @@ SERVER_ARGS=(
     --port "${PORT}"
     --disable-cuda-graph
 
-    # 并行方式
+    # Parallel
     --dist-init-addr "${MASTER_IP}:${DIST_PORT}"
     --nnodes "$NNODES"
     --node-rank "$NODE_RANK"
-    --attn-cp-size 8
+    --attn-cp-size "${CP_SIZE}"
     --enable-nsa-prefill-context-parallel
     --nsa-prefill-cp-mode round-robin-split
-    --tp-size 8
+    --tp-size "${TP_SIZE}"
+    --pp-size "${PP_SIZE}"
     --moe-dense-tp-size 1
-    --ep-size 8
+    --ep-size "${EP_SIZE}"
 
     # Attention/KV cache
     --kv-cache-dtype fp8_e4m3
@@ -225,7 +267,7 @@ SERVER_ARGS=(
     --speculative-eagle-topk 1
     --speculative-num-draft-tokens 4
 
-    # pd disaggregation
+    # PD Disaggregation
     --disaggregation-mode prefill
     --disaggregation-transfer-backend mooncake
     --disaggregation-bootstrap-port "${BOOTSTRAP_PORT}"
@@ -233,7 +275,7 @@ SERVER_ARGS=(
 )
 
 
-export LOCAL_IP PORT MASTER_IP DIST_PORT NNODES NODE_RANK MODEL_PATH
+export LOCAL_IP PORT MASTER_IP DIST_PORT NNODES NODE_RANK MODEL_PATH CP_SIZE TP_SIZE EP_SIZE PP_SIZE
 export LOG_LAUNCH_SCRIPT="${SCRIPT_DIR}/$(basename -- "${BASH_SOURCE[0]}")"
 exec python3 "${PROJECT_DIR}/tools/log_run.py" "${LOG_ARGS[@]}" -- \
     python3 -m sglang.launch_server "${SERVER_ARGS[@]}"

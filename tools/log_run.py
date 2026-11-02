@@ -12,9 +12,10 @@ import re
 import socket
 import shlex
 import signal
-import tempfile
 import subprocess
 import sys
+
+from log_paths import create_log_path
 
 
 def git_value(directory, *arguments):
@@ -200,14 +201,13 @@ class TeeText:
         self.stdout.flush()
 
 
-def run_logged(command, log_dir, mode, source_dir, environment=None, layout=None, dry_run=False, log_file=None):
+def run_logged(command, log_dir, mode, source_dir, environment=None, layout=None, dry_run=False, log_file=None,
+               task="tools", log_name="run"):
     explicit_file = Path(log_file).expanduser().resolve() if log_file else None
-    log_dir = explicit_file.parent if explicit_file else Path(log_dir).expanduser().resolve()
+    path = explicit_file or create_log_path(task, log_name, log_dir)
+    log_dir = path.parent
     log_dir.mkdir(parents=True, exist_ok=True)
-    prefix = datetime.now().strftime("%Y%m%d_%H%M%S_")
-    log_context = explicit_file.open("ab", buffering=0) if explicit_file else tempfile.NamedTemporaryFile(
-        prefix=prefix, suffix=".log", dir=log_dir, delete=False, buffering=0,
-    )
+    log_context = path.open("ab", buffering=0)
     with log_context as log:
         env = dict(os.environ if environment is None else environment,
                    LOG_DIR=str(log_dir), LOG_FILE=log.name, LOG_MODE=mode)
@@ -277,17 +277,25 @@ def run_logged(command, log_dir, mode, source_dir, environment=None, layout=None
 
 
 def main():
-    project_dir = Path(__file__).resolve().parent.parent
     launch_script = os.environ.get("LOG_LAUNCH_SCRIPT")
-    default_log_dir = Path(launch_script).resolve().parent / "logs" if launch_script else project_dir / "logs"
+    launcher = Path(launch_script).resolve() if launch_script else None
+    task = launcher.parent.name if launcher else "tools"
+    if task == "glm53_int4":
+        task = "glm53_int4_ifb" if launcher.stem.startswith("launch_ifb") else "glm53_int4_pd"
+    elif task == "glm53_flash_fp8":
+        task = "glm53_flash_fp8_pd"
+    elif task == "router":
+        task = "route"
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--images", action="store_true", help="记录镜像环境，不查询 Git；运行环境由调用方设置")
     modes.add_argument("--source", action="store_true", help="记录当前导入的 SGLang 源码 Git 信息（默认）；运行环境由调用方设置")
     destination = parser.add_mutually_exclusive_group()
-    destination.add_argument("--log-dir", "--temp", default=str(default_log_dir),
-                             help="日志目录，默认在启动脚本旁的 logs/；独立运行时为项目根目录 logs/")
+    destination.add_argument("--log-dir", "--temp",
+                             help="覆盖日志目录；默认 codex-output/MMDD/任务名/")
     destination.add_argument("--log-file", help="指定日志文件，追加写入")
+    parser.add_argument("--task", default=task, help="任务名，默认由启动脚本所在目录推导")
+    parser.add_argument("--log-name", default=launcher.stem if launcher else "run", help="日志名，默认启动脚本名")
     parser.add_argument("--collect-env", action="store_true", help="仅输出当前环境，不启动命令或创建日志")
     parser.add_argument("--dry-run", action="store_true", help="只记录环境和命令，不执行服务")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="-- 后填写要执行的命令")
@@ -310,7 +318,8 @@ def main():
     if not command:
         parser.error("请在 -- 后指定要执行的命令")
     try:
-        return run_logged(command, args.log_dir, mode, "", environment, layout, args.dry_run, args.log_file)
+        return run_logged(command, args.log_dir, mode, "", environment, layout, args.dry_run, args.log_file,
+                          args.task, args.log_name)
     except OSError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1

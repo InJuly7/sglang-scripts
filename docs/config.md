@@ -205,10 +205,10 @@ Graph 参数的 field help 中有旧的“full is decode-only”文字，但本�
 
 | 功能类别 | 功能 | 参数 | 默认 / 作用 | 实现位置 |
 | --- | --- | --- | --- | --- |
-| 入口与日志工具 | 网络检测 | --network；-r/--rank、--master、--interface、--port、--dist-port、--ib-devices | 不启用时沿用入口默认网络；任一网络参数也会启用检测。非零 rank 需 master。 | [launch_p.sh](/home/song/program/sglang-scripts/nmz/glm5.3_flash_int8/pd/launch_p.sh)、[network.py](/home/song/program/sglang-scripts/network.py) |
+| 入口与日志工具 | 网络检测 | --network；--socket-ifname | 不启用时沿用入口默认网络；--socket-ifname 也会启用检测。仅检测 LOCAL_IP、SOCKET_IFNAME 和 ibstat 中 Active/LinkUp 的 IB_DEVICES；端口、rank、master 由外部 Shell 配置。 | [launch_p.sh](/home/song/program/sglang-scripts/nmz/glm5.3_flash_int8/pd/launch_p.sh)、[network.py](/home/song/program/sglang-scripts/network.py) |
 | 入口与日志工具 | 镜像标识 | CONTAINER_IMAGE 环境变量 | 直接读取容器创建时注入的镜像引用；未设置时记录为 <未提供>。 | [log_run.py](/home/song/program/sglang-scripts/log_run.py) |
 | 入口与日志工具 | 运行与日志模式 | --source、--images | 启动脚本默认 source：export PYTHONPATH=code/sglang-das/python；images：unset PYTHONPATH，使用已安装的包。日志工具继承环境，source 记录实际导入源码的 Git，images 不查询 Git。 | [log_run.py](/home/song/program/sglang-scripts/tools/log_run.py) |
-| 入口与日志工具 | 日志目的地 | --log-dir/--temp、--log-file | 默认旁边 logs/ 唯一文件；显式文件追加。目录与文件互斥。 | [log_run.py](/home/song/program/sglang-scripts/log_run.py) |
+| 入口与日志工具 | 日志目的地 | --log-dir/--temp、--log-file | 默认 codex-output/MMDD/任务名/日志名_HHMMSS.log；同秒重名加序号；显式文件追加。目录与文件互斥。 | [log_run.py](/home/song/program/sglang-scripts/log_run.py) |
 | 入口与日志工具 | 只记录启动前信息 | --dry-run | 不运行 SGLang，记录最终配置与一次启动命令。 | [log_run.py](/home/song/program/sglang-scripts/log_run.py) |
 
 功能类别和功能名是整理脚本的参考词汇，不是日志工具必须识别的注释语法。重排后保留脚本自身的注释和空行即可；文档不要求把普通说明改成特殊标题。

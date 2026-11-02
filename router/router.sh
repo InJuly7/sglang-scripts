@@ -1,29 +1,28 @@
 #!/bin/bash
 set -euo pipefail
-unset HTTP_PROXY
-unset HTTPS_PROXY
-unset ALL_PROXY
-unset http_proxy
-unset https_proxy
-unset all_proxy
 
-LOCAL_IP="${LOCAL_IP:-10.41.103.12}"
-PREFILL_IP="${PREFILL_IP:-10.41.103.12}"
-DECODE_IP="${DECODE_IP:-10.41.103.10}"
+export NO_PROXY="*" no_proxy="*"
+export PYTHONUNBUFFERED=1
+
+ROUTER_IP="${ROUTER_IP:-10.41.101.164}"
 ROUTER_PORT="${ROUTER_PORT:-30033}"
-PREFILL_PORT="${PREFILL_PORT:-30000}"
-DECODE_PORT="${DECODE_PORT:-30023}"
-BOOTSTRAP_PORT="${BOOTSTRAP_PORT:-8299}"
-export NO_PROXY="127.0.0.1,localhost,${LOCAL_IP},${PREFILL_IP},${DECODE_IP}"
-export no_proxy="${NO_PROXY}"
+PREFILL_IP="${PREFILL_IP:-10.41.101.164}"
+DECODE_IP="${DECODE_IP:-10.41.103.4}"
+PREFILL_PORT="${PREFILL_PORT:-30032}"
+DECODE_PORT="${DECODE_PORT:-30032}"
+BOOTSTRAP_PORT="${BOOTSTRAP_PORT:-8199}"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-LOG_DIR="${SCRIPT_DIR}/logs"
-mkdir -p "${LOG_DIR}"
-LOG_FILE="${LOG_DIR}/route_$(date +%d%H%M%S).log"
+PROJECT_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+LOG_ARGS=(--task route --name route)
+if [[ -n "${LOG_DIR:-}" ]]; then
+    LOG_ARGS+=(--directory "${LOG_DIR}")
+fi
+LOG_FILE="$(python3 "${PROJECT_DIR}/tools/log_paths.py" "${LOG_ARGS[@]}")"
+echo "Log file: ${LOG_FILE}"
 
 sglang-router launch \
-  --host "${LOCAL_IP}" \
+  --host "${ROUTER_IP}" \
   --prometheus-port 29001 \
   --port "${ROUTER_PORT}" \
   --pd-disaggregation \

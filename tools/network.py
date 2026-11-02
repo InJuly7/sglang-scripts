@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""检测 Linux IPv4 通信网络，输出配置或携带配置执行任意命令。"""
+"""检测 Linux 默认网卡、IPv4 地址和活动 IB/RoCE 设备，输出配置或携带配置执行命令。"""
 
 import argparse
 import fcntl
-import ipaddress
 import json
 import os
 from pathlib import Path
@@ -11,23 +10,8 @@ import re
 import shlex
 import socket
 import struct
+import subprocess
 import sys
-
-
-def nonnegative_rank(value):
-    if not re.fullmatch(r"0|[1-9][0-9]*", value):
-        raise argparse.ArgumentTypeError("rank 必须是非负整数")
-    return value
-
-
-def port_number(value):
-    try:
-        port = int(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError("端口必须是整数") from None
-    if not 1 <= port <= 65535:
-        raise argparse.ArgumentTypeError("端口必须在 1..65535 范围内")
-    return str(port)
 
 
 def default_interface():
@@ -38,7 +22,7 @@ def default_interface():
             if int(fields[3], 16) & 1:  # 只使用已启用的路由。
                 interfaces.add(fields[0])
     if len(interfaces) != 1:
-        raise ValueError("未找到唯一的 IPv4 默认路由网卡，请用 --interface 指定")
+        raise ValueError("未找到唯一的 IPv4 默认路由网卡，请用 --socket-ifname 指定")
     return interfaces.pop()
 
 
@@ -52,37 +36,69 @@ def interface_ip(interface):
     return socket.inet_ntoa(address[20:24])
 
 
+def active_ib_devices(output):
+    """返回至少有一个 Active/LinkUp 端口的 CA，兼容 IB 和 RoCE。"""
+    devices = []
+    device = None
+    state = physical_state = None
+
+    def collect_port():
+        if device and state == "Active" and physical_state == "LinkUp":
+            if device not in devices:
+                devices.append(device)
+
+    for line in output.splitlines():
+        line = line.strip()
+        match = re.fullmatch(r"CA '([^']+)'", line)
+        if match:
+            collect_port()
+            device = match.group(1)
+            state = physical_state = None
+        elif re.fullmatch(r"Port \d+:", line):
+            collect_port()
+            state = physical_state = None
+        elif line.startswith("State:"):
+            state = line.partition(":")[2].strip()
+        elif line.startswith("Physical state:"):
+            physical_state = line.partition(":")[2].strip()
+    collect_port()
+    return ",".join(devices)
+
+
+def detect_ib_devices():
+    try:
+        result = subprocess.run(
+            ["ibstat"], capture_output=True, text=True, check=True, timeout=10,
+            env=dict(os.environ, LC_ALL="C"),
+        )
+    except FileNotFoundError:
+        raise ValueError("未找到 ibstat，请安装该命令后重试") from None
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"ibstat 执行失败：{error.stderr.strip()}") from None
+    except subprocess.TimeoutExpired:
+        raise ValueError("ibstat 执行超时（10 秒）") from None
+    devices = active_ib_devices(result.stdout)
+    if not devices:
+        raise ValueError("ibstat 未检测到 Active 且 LinkUp 的设备端口")
+    return devices
+
+
 def configure_network(args):
-    if args.rank != "0" and not args.master:
-        raise ValueError("非零 rank 必须提供 --master 主节点 IP")
-    master = str(ipaddress.IPv4Address(args.master)) if args.master else None
     interface = args.interface or default_interface()
-    local_ip = interface_ip(interface)
-    if args.rank == "0":
-        if master and master != local_ip:
-            raise ValueError(f"rank 0 的主节点 IP 必须是本机 IP：{local_ip}")
-        master = local_ip
+    local_ip = args.local_ip or interface_ip(interface)
     return {
         "LOCAL_IP": local_ip,
-        "NODE_RANK": args.rank,
-        "MASTER_IP": master,
-        "PORT": args.port,
-        "DIST_PORT": args.dist_port,
         "SOCKET_IFNAME": interface,
-        "NCCL_SOCKET_IFNAME": interface,
-        "GLOO_SOCKET_IFNAME": interface,
-        "IB_DEVICES": args.ib_devices,
+        "IB_DEVICES": args.ib_devices or detect_ib_devices(),
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("-r", "--rank", required=True, type=nonnegative_rank)
-    parser.add_argument("--master")
-    parser.add_argument("--interface", help="默认自动检测 IPv4 默认路由网卡")
-    parser.add_argument("--port", default="30032", type=port_number)
-    parser.add_argument("--dist-port", default="5000", type=port_number)
-    parser.add_argument("--ib-devices", default=",".join(f"mlx5_{i}" for i in range(8)))
+    parser.add_argument("--socket-ifname", dest="interface",
+                        help="指定 socket 网卡，省略时自动检测 IPv4 默认路由网卡")
+    parser.add_argument("--local-ip", help="指定本机 IP，省略时读取所选网卡的 IPv4 地址")
+    parser.add_argument("--ib-devices", help="指定逗号分隔的 IB 设备，省略时通过 ibstat 检测")
     parser.add_argument("--format", choices=("shell", "json"), help="只输出配置，默认 shell")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="-- 后填写要执行的命令")
     args = parser.parse_args()

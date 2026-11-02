@@ -29,16 +29,16 @@ export TOPO_FILE=/home/song/glm53_flash/topo.config
 S5 启动 prefill EP8：
 
 ```shell
-NNODES=1 bash nmz/glm5.3_flash_int8/launch_p.sh \
-  --network --rank 0 --interface enp10s0f4u1 \
+NNODES=1 NODE_RANK=0 bash nmz/glm5.3_flash_int8/launch_p.sh \
+  --network --socket-ifname enp10s0f4u1 \
   --source
 ```
 
 S7 启动 decode EP8：
 
 ```shell
-TP_SIZE=8 DP_SIZE=8 EP_SIZE=8 NNODES=1 bash nmz/glm5.3_flash_int8/launch_d.sh \
-  --network --rank 0 --interface enp10s0f4u1 \
+TP_SIZE=8 DP_SIZE=8 EP_SIZE=8 NNODES=1 NODE_RANK=0 MASTER_IP=10.41.103.8 bash nmz/glm5.3_flash_int8/launch_d.sh \
+  --network --socket-ifname enp10s0f4u1 \
   --source
 ```
 
@@ -62,16 +62,16 @@ BASE_URL=http://10.41.103.19:30033 bash perf/bench_e2e.sh
 S5 启动 decode rank 0：
 
 ```shell
-TP_SIZE=16 DP_SIZE=16 EP_SIZE=16 NNODES=2 bash nmz/glm5.3_flash_int8/launch_d.sh --fake-prefill \
-  --network --rank 0 --master 10.41.103.19 --interface enp10s0f4u1 \
+TP_SIZE=16 DP_SIZE=16 EP_SIZE=16 NNODES=2 NODE_RANK=0 MASTER_IP=10.41.103.19 bash nmz/glm5.3_flash_int8/launch_d.sh --fake-prefill \
+  --network --socket-ifname enp10s0f4u1 \
   --source
 ```
 
 S7 启动 decode rank 1：
 
 ```shell
-TP_SIZE=16 DP_SIZE=16 EP_SIZE=16 NNODES=2 bash nmz/glm5.3_flash_int8/launch_d.sh --fake-prefill \
-  --network --rank 1 --master 10.41.103.19 --interface enp10s0f4u1 \
+TP_SIZE=16 DP_SIZE=16 EP_SIZE=16 NNODES=2 NODE_RANK=1 MASTER_IP=10.41.103.19 bash nmz/glm5.3_flash_int8/launch_d.sh --fake-prefill \
+  --network --socket-ifname enp10s0f4u1 \
   --source
 ```
 
@@ -81,4 +81,4 @@ TP_SIZE=16 DP_SIZE=16 EP_SIZE=16 NNODES=2 bash nmz/glm5.3_flash_int8/launch_d.sh
 DP_SIZE=16 BASE_URL=http://10.41.103.19:30032 bash perf/bench_decode.sh
 ```
 
-服务日志位于 `nmz/glm5.3_flash_int8/logs/`；router 日志位于 `router/logs/`；压测结果位于 `perf/bench_*`。服务启动命令追加 `--dry-run` 可只检查网络、配置和日志，不加载模型。
+服务日志位于 `codex-output/MMDD/glm5.3_flash_int8/`；router 日志位于 `codex-output/MMDD/route/`；压测结果位于 `codex-output/MMDD/perf/`。日志文件统一为 `日志名_HHMMSS.log`。服务启动命令追加 `--dry-run` 可只检查网络、配置和日志，不加载模型。

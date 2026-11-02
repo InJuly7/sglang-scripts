@@ -10,13 +10,13 @@ RUNTIME_MODE=source
 NETWORK_ARGS=()
 USE_NETWORK=0
 # 原文分布式初始化端口固定为 2000；只在显式网络检测时覆盖。
-FP8_DIST_PORT=2000
+FP8_DIST_PORT="${FP8_DIST_PORT:-2000}"
 
 # 可选工具参数；不传网络参数时直接使用下面的默认网络配置。
 while (( $# > 0 )); do
     case "$1" in
         --network) USE_NETWORK=1; shift ;;
-        -r|--rank|--master|--interface|--port|--dist-port|--ib-devices)
+        --socket-ifname)
             if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
                 printf '%s 需要值\n' "$1" >&2; exit 2
             fi
@@ -34,11 +34,10 @@ while (( $# > 0 )); do
         -h|--help)
             cat <<'HELP'
 用法：bash launch_d.sh [参数]
-  默认：使用脚本中的网络值，日志写到当前模型目录的 logs/。
-  --network [-r RANK] [--master IP] [--interface IFACE]
-            [--port PORT] [--dist-port PORT] [--ib-devices DEVICES]
-            调用 network.py；映射到本角色端口、socket 网卡和 Mooncake HCA。
-            单节点 TP8/EP8 入口只支持 rank 0；默认 HTTP 绑定仍为 0.0.0.0。
+  默认：使用脚本中的网络值，日志写到 codex-output/MMDD/glm53_flash_fp8_pd/脚本名_HHMMSS.log。
+  --network [--socket-ifname IFACE]
+            检测本机 IP、socket 网卡和活动 Mooncake HCA；端口由 Shell 环境变量配置。
+            默认 HTTP 绑定仍为 0.0.0.0。
   环境变量：CONTAINER_IMAGE 自动记录当前容器镜像
   --source | --images          源码模式（默认）/ 已安装包模式；自动切换 PYTHONPATH
   --log-dir DIR | --log-file FILE  指定日志目录或文件（文件追加写入）
@@ -192,21 +191,15 @@ else
 fi
 
 # ==================== 可选网络检测 ====================
-# 显式传入 FP8 默认端口 / HCA，避免 network.py 的 INT8 默认值改变配置。
+# 仅检测本机 IP、socket 网卡和活动 HCA；端口继续使用 Shell 配置。
 # 检测不改变 --host 0.0.0.0，不添加原文没有的 nnodes/node-rank 等 CLI。
 if (( USE_NETWORK )); then
-    NETWORK_EXPORTS=$(python3 "${PROJECT_DIR}/tools/network.py" \
-        --rank 0 --port "${DECODE_PORT}" --dist-port 2000 \
-        --ib-devices "${MC_ALLOWED_IBV_DEVICES}" "${NETWORK_ARGS[@]}")
+    NETWORK_EXPORTS=$(python3 "${PROJECT_DIR}/tools/network.py" "${NETWORK_ARGS[@]}")
     eval "$NETWORK_EXPORTS"
-    if [[ "$NODE_RANK" != 0 ]]; then
-        printf '%s\n' '此单节点 TP8/EP8 入口只支持 --rank 0' >&2
-        exit 2
-    fi
-    export DECODE_PORT="${PORT}"
+    export NCCL_SOCKET_IFNAME="${SOCKET_IFNAME}"
+    export GLOO_SOCKET_IFNAME="${SOCKET_IFNAME}"
     export MC_ALLOWED_IBV_DEVICES="${IB_DEVICES}"
-    export DECODE_HOST="${MASTER_IP}"
-    FP8_DIST_PORT="${DIST_PORT}"
+    export DECODE_HOST="${LOCAL_IP}"
 fi
 
 # ==================== 启动配置项：按功能分类 ====================

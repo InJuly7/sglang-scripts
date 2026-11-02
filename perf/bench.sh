@@ -19,15 +19,27 @@ OUTPUT_LEN="${OUTPUT_LEN:-1}"
 REQUEST_RATE="${REQUEST_RATE:-inf}"
 SEED="${SEED:-897}"
 WARMUP_REQUESTS="${WARMUP_REQUESTS:-1}"
-FAKE_PREFILL="${FAKE_PREFILL:-0}"          # 1：添加 --fake-prefill；0：不添加。
-OUT_DIR="${OUT_DIR:-${SCRIPT_DIR}/bench_${DATASET_NAME}_$(date '+%d%H%M%S')}"
+FAKE_PREFILL="${FAKE_PREFILL:-0}"
+OUT_DIR="${OUT_DIR:-$(python3 "${PROJECT_DIR}/tools/log_paths.py" --task perf)}"
+
+if [[ "${FAKE_PREFILL}" != 0 && "${FAKE_PREFILL}" != 1 ]]; then
+    echo "FAKE_PREFILL 必须为 0 或 1" >&2
+    exit 2
+fi
+if [[ ! "${OUTPUT_LEN}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "OUTPUT_LEN 必须为正整数" >&2
+    exit 2
+fi
+if [[ "${FAKE_PREFILL}" == 1 ]]; then
+    TEST_STAGE=decode
+elif [[ "${OUTPUT_LEN}" == 1 ]]; then
+    TEST_STAGE=prefill
+else
+    TEST_STAGE=e2e
+fi
 
 read -r -a request_counts <<< "${REQUEST_COUNTS}"
 read -r -a concurrencies <<< "${CONCURRENCIES}"
-FAKE_PREFILL_ARGS=()
-if [[ "${FAKE_PREFILL}" == 1 ]]; then
-    FAKE_PREFILL_ARGS=(--fake-prefill)
-fi
 
 for num_prompts in "${request_counts[@]}"; do
     # 只切换数据集及其配套参数，其余参数共用。
@@ -38,7 +50,11 @@ for num_prompts in "${request_counts[@]}"; do
             MAX_NEW_TOKENS="${MAX_NEW_TOKENS:-${OUTPUT_LEN}}"
             TEMPERATURE="${TEMPERATURE:-0}"
             IGNORE_EOS="${IGNORE_EOS:-true}"
-            NAME_PREFIX="prefill_${SYSTEM_PROMPT_TOKENS}_${QUESTION_TOKENS}_${OUTPUT_LEN}"
+            NAME_PREFIX="${TEST_STAGE}_${SYSTEM_PROMPT_TOKENS}_${QUESTION_TOKENS}_${OUTPUT_LEN}"
+            FAKE_BOOTSTRAP_FIELDS=""
+            if [[ "${FAKE_PREFILL}" == 1 ]]; then
+                FAKE_BOOTSTRAP_FIELDS=', "bootstrap_host": "2.2.2.2", "bootstrap_room": 0'
+            fi
             SUMMARY="input=$((SYSTEM_PROMPT_TOKENS + QUESTION_TOKENS)), shared_prefix=${SYSTEM_PROMPT_TOKENS}, question=${QUESTION_TOKENS}, output=${OUTPUT_LEN}"
             DATASET_ARGS=(
                 --dataset-name generated-shared-prefix
@@ -52,7 +68,7 @@ for num_prompts in "${request_counts[@]}"; do
                         \"temperature\": ${TEMPERATURE},
                         \"max_new_tokens\": ${MAX_NEW_TOKENS},
                         \"ignore_eos\": ${IGNORE_EOS}
-                    }
+                    }${FAKE_BOOTSTRAP_FIELDS}
                 }"
             ) ;;
         random-ids)
@@ -62,8 +78,8 @@ for num_prompts in "${request_counts[@]}"; do
             TEMPERATURE="${TEMPERATURE:-0}"
             IGNORE_EOS="${IGNORE_EOS:-true}"
             DP_SIZE="${DP_SIZE:-16}"  # 仅用于 random-ids 的日志标识，不换算全局并发。
-            NAME_PREFIX="decode_${INPUT_LEN}_${OUTPUT_LEN}_dp${DP_SIZE}"
-            SUMMARY="input=${INPUT_LEN}, output=${OUTPUT_LEN}, dp_size=${DP_SIZE}"
+            NAME_PREFIX="${TEST_STAGE}_${INPUT_LEN}_${OUTPUT_LEN}_dp${DP_SIZE}"
+            SUMMARY="input=${INPUT_LEN}, output=${OUTPUT_LEN}, dp_size=${DP_SIZE}, fake_prefill=${FAKE_PREFILL}"
             DATASET_ARGS=(
                 --dataset-name random-ids
                 --tokenize-prompt
@@ -77,16 +93,18 @@ for num_prompts in "${request_counts[@]}"; do
                         \"ignore_eos\": ${IGNORE_EOS}
                     }
                 }"
-            ) ;;
+            )
+            if [[ "${FAKE_PREFILL}" == 1 ]]; then
+                DATASET_ARGS+=(--fake-prefill)
+            fi
+            ;;
         random-ids-raw)
             INPUT_LEN="${INPUT_LEN:-17408}"
             RANDOM_RANGE_RATIO="${RANDOM_RANGE_RATIO:-1.0}"
             SHARED_PREFIX_LEN="${SHARED_PREFIX_LEN:-5222}"
             TOKENIZER="${TOKENIZER:-${MODEL_PATH}}"
             DATASET="${DATASET:-${SCRIPT_DIR}/dataset/ShareGPT_V3_unfiltered_cleaned_split.json}"
-            BOOTSTRAP_HOST="${BOOTSTRAP_HOST:-2.2.2.2}"
-            BOOTSTRAP_ROOM="${BOOTSTRAP_ROOM:-0}"
-            NAME_PREFIX="decode_raw_${INPUT_LEN}_${SHARED_PREFIX_LEN}_${OUTPUT_LEN}"
+            NAME_PREFIX="${TEST_STAGE}_raw_${INPUT_LEN}_${SHARED_PREFIX_LEN}_${OUTPUT_LEN}"
             SUMMARY="input=${INPUT_LEN}, shared_prefix=${SHARED_PREFIX_LEN}, output=${OUTPUT_LEN}, tokenizer=${TOKENIZER}, dataset=${DATASET}"
             DATASET_ARGS=(
                 --tokenizer "${TOKENIZER}"
@@ -96,21 +114,28 @@ for num_prompts in "${request_counts[@]}"; do
                 --random-output-len "${OUTPUT_LEN}"
                 --random-range-ratio "${RANDOM_RANGE_RATIO}"
                 --random-ids-raw-shared-prefix-len "${SHARED_PREFIX_LEN}"
-                --extra-request-body "{
+            )
+            if [[ "${FAKE_PREFILL}" == 1 ]]; then
+                BOOTSTRAP_HOST="${BOOTSTRAP_HOST:-2.2.2.2}"
+                BOOTSTRAP_ROOM="${BOOTSTRAP_ROOM:-0}"
+                DATASET_ARGS+=(--extra-request-body "{
                     \"bootstrap_host\": \"${BOOTSTRAP_HOST}\",
                     \"bootstrap_room\": ${BOOTSTRAP_ROOM}
-                }"
-            ) ;;
+                }")
+            fi
+            ;;
         *) echo "不支持的数据集：${DATASET_NAME}" >&2; exit 2 ;;
     esac
 
     mkdir -p "${OUT_DIR}"
     for global_concurrency in "${concurrencies[@]}"; do
-        name="${NAME_PREFIX}_requests${num_prompts}_global${global_concurrency}_$(date '+%d%H%M%S')"
+        log_file="$(python3 "${PROJECT_DIR}/tools/log_paths.py" --task perf \
+            --directory "${OUT_DIR}" --name "${NAME_PREFIX}_requests${num_prompts}_global${global_concurrency}")"
+        name="$(basename -- "${log_file}" .log)"
         {
             echo "=== ${DATASET_NAME} benchmark ==="
             echo "${SUMMARY}"
-            echo "request_rate=${REQUEST_RATE}, fake_prefill=${FAKE_PREFILL}"
+            echo "request_rate=${REQUEST_RATE}, fake_prefill=${FAKE_PREFILL}, test_stage=${TEST_STAGE}"
             echo "--- ${name}: requests=${num_prompts}, concurrency=${global_concurrency} ---"
             echo "Output directory: ${OUT_DIR}"
             echo "Log file: ${OUT_DIR}/${name}.log"
@@ -126,7 +151,6 @@ for num_prompts in "${request_counts[@]}"; do
                 --max-concurrency "${global_concurrency}" \
                 --seed "${SEED}" \
                 --warmup-requests "${WARMUP_REQUESTS}" \
-                "${FAKE_PREFILL_ARGS[@]}" \
                 --output-details \
                 --output-file "${OUT_DIR}/${name}.jsonl" \
                 --disable-tqdm

@@ -13,7 +13,7 @@ USE_NETWORK=0
 while (( $# > 0 )); do
     case "$1" in
         --network) USE_NETWORK=1; shift ;;
-        -r|--rank|--master|--interface|--port|--dist-port|--ib-devices)
+        --socket-ifname)
             if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
                 printf '%s 需要值\n' "$1" >&2; exit 2
             fi
@@ -31,10 +31,10 @@ while (( $# > 0 )); do
         -h|--help)
             cat <<'HELP'
 用法：bash launch_p.sh [参数]
-  默认：使用脚本中的网络值，日志写到当前模型目录的 logs/。
-  --network [-r RANK] [--master IP] [--interface IFACE]
-            [--port PORT] [--dist-port PORT] [--ib-devices DEVICES]
-            调用 network.py 检测并覆盖网络环境；以上任一参数也会启用检测。
+  默认：使用脚本中的网络值，日志写到 codex-output/MMDD/glm5.3_flash_int8/脚本名_HHMMSS.log。
+  --network [--socket-ifname IFACE]
+            检测 LOCAL_IP、SOCKET_IFNAME 和活动 IB_DEVICES；--socket-ifname 也会启用检测。
+            端口、NODE_RANK、MASTER_IP 等由 Shell 环境变量配置。
   环境变量：CONTAINER_IMAGE 自动记录当前容器镜像
   --source | --images          源码模式（默认）/ 已安装包模式；自动切换 PYTHONPATH
   --log-dir DIR | --log-file FILE  指定日志目录或文件（文件追加写入）
@@ -47,8 +47,7 @@ done
 
 if (( USE_NETWORK )); then
     # network.py 只输出固定变量名和经过 shell 引用的 export 语句。
-    NETWORK_EXPORTS=$(python3 "${PROJECT_DIR}/tools/network.py" \
-        --rank "${NODE_RANK:-0}" "${NETWORK_ARGS[@]}")
+    NETWORK_EXPORTS=$(python3 "${PROJECT_DIR}/tools/network.py" "${NETWORK_ARGS[@]}")
     eval "$NETWORK_EXPORTS"
 fi
 

@@ -1,12 +1,5 @@
 #!/usr/bin/env bash
-# 宿主机启动示例：手动修改以下变量可覆盖默认值。
-# HOST_USER="song" \
-# HOST_CODE_DIR="/public/home/apply_test/song/sglang-scripts" \
-# HOST_MODEL_DIR="/model" \
-# CONTAINER_IMAGE="42.228.13.241:5000/jenkins/model_test_env/sglang:0.5.18-ubuntu22.04-dtk2604-py3.10-20260923-0157" \
-# bash start_container.sh --create
 set -e
-
 case "${1:-}" in
   --create)
     CONTAINER_IMAGE="${CONTAINER_IMAGE:-42.228.13.241:5000/jenkins/model_test_env/sglang:0.5.18-ubuntu22.04-dtk26041-py3.10-20261022-1023}"
@@ -14,7 +7,8 @@ case "${1:-}" in
     docker run -it \
       --name "${CONTAINER_NAME:-glm53_int4_song}" \
       --user 0:0 \
-      -e CONTAINER_IMAGE="$CONTAINER_IMAGE" \
+      -e CONTAINER_IMAGE="${CONTAINER_IMAGE}" \
+      -e CONTAINER_NAME="${CONTAINER_NAME}" \
       -e HOST_USER="${HOST_USER:-song}" \
       -e HOST_UID="$(id -u)" \
       -e HOST_GID="$(id -g)" \
@@ -43,10 +37,6 @@ case "${1:-}" in
       echo "请在容器内以 root 执行 --change_host"
       exit 1
     fi
-
-    : "${HOST_USER:?缺少宿主机用户名}"
-    : "${HOST_UID:?缺少宿主机 UID}"
-    : "${HOST_GID:?缺少宿主机 GID}"
 
     # 1. 创建用户组：组名与宿主机用户名相同，GID 与宿主机相同。
     if ! getent group "$HOST_GID" >/dev/null; then

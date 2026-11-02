@@ -18,27 +18,24 @@ bash nmz/glm53_flash_fp8/launch_d.sh --dry-run
 
 # 记录源码版本，或指定日志位置。
 bash nmz/glm53_flash_fp8/launch_p.sh --source --dry-run
-bash nmz/glm53_flash_fp8/launch_d.sh --log-file /tmp/glm53_flash_fp8_decode.log --dry-run
+bash nmz/glm53_flash_fp8/launch_d.sh --dry-run
 ```
 
-默认源码模式，使用项目 `code/sglang-das/python` 并记录 Git；`--images` 清除 `PYTHONPATH`，改用已安装的 SGLang 包。日志默认写入当前模型目录的 `logs/`。`--images`、`--source`、`--log-dir`、`--temp`、`--log-file`、`--dry-run` 沿用现有入口。镜像信息直接读取容器环境变量 `CONTAINER_IMAGE`，由 `container/start_container.sh` 创建容器时注入。
+默认源码模式，使用项目 `code/sglang-das/python` 并记录 Git；`--images` 清除 `PYTHONPATH`，改用已安装的 SGLang 包。日志默认写入 `codex-output/MMDD/glm53_flash_fp8_pd/launch_p_HHMMSS.log` 或 `launch_d_HHMMSS.log`。`--images`、`--source`、`--log-dir`、`--temp`、`--log-file`、`--dry-run` 沿用现有入口。镜像信息直接读取容器环境变量 `CONTAINER_IMAGE`，由 `container/start_container.sh` 创建容器时注入。
 
 ## 可选网络检测
 
-不传网络参数时，保留原文网络环境与默认值。`--network` 或任意网络参数会调用 `network.py`；入口显式传入原文 HTTP 端口 8080、分布式端口 2000 和 Mooncake HCA 默认列表，避免使用工具自身的不同默认值。
+不传网络参数时，保留原文网络环境与默认值。`--network` 或 `--socket-ifname` 调用 `network.py`，仅检测本机 IP、socket 网卡和 `ibstat` 中 Active/LinkUp 的 HCA。端口由 Shell 环境变量配置，Decode 分布式端口使用 `FP8_DIST_PORT`（默认 2000）。
 
 ```bash
-bash nmz/glm53_flash_fp8/launch_p.sh --network --interface enp113s0f0np0 --dry-run
-bash nmz/glm53_flash_fp8/launch_d.sh --network --interface enp113s0f0np0 \
-  --port 8080 --dist-port 2000 \
-  --ib-devices mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7,mlx5_8,mlx5_9 --dry-run
+bash nmz/glm53_flash_fp8/launch_p.sh --network --socket-ifname enp113s0f0np0 --dry-run
+bash nmz/glm53_flash_fp8/launch_d.sh --network --socket-ifname enp113s0f0np0 \
+  --dry-run
 ```
 
 | 检测结果 | 入口映射 |
 | --- | --- |
 | `LOCAL_IP` | 当前角色的 `PREFILL_HOST` 或 `DECODE_HOST`；HTTP 绑定仍为 `0.0.0.0` |
-| `PORT` | 当前角色的 `PREFILL_PORT` 或 `DECODE_PORT` |
-| `MASTER_IP`、`DIST_PORT` | Decode 的 `--dist-init-addr`；Prefill 没有此配置项 |
 | socket 网卡 | `NCCL_SOCKET_IFNAME`、`GLOO_SOCKET_IFNAME` |
 | `IB_DEVICES` | `MC_ALLOWED_IBV_DEVICES` |
 
