@@ -113,6 +113,7 @@ if [[ "$NODE_RANK" == 0 ]]; then
 fi
 
 case "$EP_SIZE" in
+    32) MEM_FRACTION_STATIC="${MEM_FRACTION_STATIC:-0.95}" ;;
     16) MEM_FRACTION_STATIC="${MEM_FRACTION_STATIC:-0.90}" ;;
     8)  MEM_FRACTION_STATIC="${MEM_FRACTION_STATIC:-0.85}" ;;
     *) printf '未知参数：%s\n' "$EP_SIZE" >&2; exit 2 ;;
