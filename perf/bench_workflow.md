@@ -76,6 +76,29 @@ Fake 测试经 Router 运行, 要求 Router 支持将 Fake 请求路由到 Decod
 
 脚本自动设置源码 `PYTHONPATH` 并关闭 HTTP 代理. 运行日志和逐请求结果默认保存在 `sglang-script/codex-output/MMDD/perf/`, 每组请求数和并发生成对应的 `.log` 和 `.jsonl` 文件, 文件名带时间戳.
 
+## 多组输入与并发遍历
+
+输入长度支持空格分隔的数组，单个值仍可使用。脚本先遍历输入组，再遍历 `REQUEST_COUNTS`，每组输入和请求数依次运行全部 `CONCURRENCIES`（BS）。数组按给定顺序执行。
+
+- `generated-shared-prefix`：`SYSTEM_PROMPT_TOKENS` 与 `QUESTION_TOKENS` 必须等长，按下标配对。
+- `random-ids`：遍历 `INPUT_LEN`。
+- `random-ids-raw`：`INPUT_LEN` 与 `SHARED_PREFIX_LEN` 必须等长，按下标配对。
+
+例如，下面的 GSP 测试运行 `(79872, 7168)` 和 `(159744, 14336)` 两组输入，每组分别运行并发 8、16、32：
+
+```bash
+SYSTEM_PROMPT_TOKENS="79872 159744" QUESTION_TOKENS="7168 14336" \
+CONCURRENCIES="8 16 32" bash perf/bench.sh generated-shared-prefix
+
+INPUT_LEN="17408 87040" CONCURRENCIES="8 16 32" OUTPUT_LEN=900 \
+FAKE_PREFILL=1 bash perf/bench.sh random-ids
+
+INPUT_LEN="17408 34816" SHARED_PREFIX_LEN="5222 10444" \
+CONCURRENCIES="8 16 32" bash perf/bench.sh random-ids-raw
+```
+
+`random-ids` 每轮结束后读取该轮 JSONL 中的 `mean_tpot_ms`（平均 TPOT）。当其严格大于 50 ms 时，保留该轮结果并结束当前输入、当前请求数的并发循环；下一组请求数或输入仍从并发列表起点开始。等于 50 ms 时继续。该规则仅作用于 `random-ids`，不要求 `FAKE_PREFILL=1`；其他数据集不受影响。结果缺失、TPOT 无效或压测失败时脚本报错停止。
+
 ## generated-shared-prefix
 
 <table>
