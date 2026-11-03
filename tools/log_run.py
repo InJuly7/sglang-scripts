@@ -78,13 +78,18 @@ def collect_environment(mode="source", source_dir="", environment=None, layout=N
     print(f"SGLANG_MODULE_PATH={module_path or '<未找到>'}")
 
     print("===== 依赖版本（lightop|deep|sglang|flash|triton） =====")
-    packages = []
+    packages = {}
     # 使用当前 python3 的安装元数据，避免 pip3 指向另一套解释器。
+    # 与 pip list 一样按规范化包名去重，保留搜索顺序中的首条元数据。
+    # 多个安装目录或残留的 dist-info/egg-info 可能让同一包被枚举多次；
+    # 不能按版本号选最大值，否则会误报被前面搜索路径遮蔽的版本。
     for distribution in importlib.metadata.distributions():
         name = distribution.metadata.get("Name", "")
         if re.search(r"lightop|deep|sglang|flash|triton", name, re.IGNORECASE):
-            packages.append((name, distribution.version))
-    for name, version in sorted(packages):
+            canonical_name = re.sub(r"[-_.]+", "-", name).lower()
+            if canonical_name not in packages:
+                packages[canonical_name] = (name, distribution.version)
+    for name, version in sorted(packages.values()):
         print(f"{name}=={version}")
 
     # images 分支完全不执行源码定位或 Git 命令。
