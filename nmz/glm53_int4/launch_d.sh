@@ -119,7 +119,7 @@ if [[ "$NODE_RANK" == 0 ]]; then
 fi
 
 case "$EP_SIZE" in
-    32) MEM_FRACTION_STATIC="${MEM_FRACTION_STATIC:-0.95}" ;;
+    32) MEM_FRACTION_STATIC="${MEM_FRACTION_STATIC:-0.90}" ;;
     16) MEM_FRACTION_STATIC="${MEM_FRACTION_STATIC:-0.90}" ;;
     8)  MEM_FRACTION_STATIC="${MEM_FRACTION_STATIC:-0.85}" ;;
     *) printf '未知参数：%s\n' "$EP_SIZE" >&2; exit 2 ;;
@@ -171,6 +171,7 @@ export SGLANG_NSA_FUSE_TOPK=1
 export SGLANG_OPT_USE_TOPK_V2=0
 export SGLANG_SCHEDULER_SKIP_ALL_GATHER=1
 export SGLANG_ENABLE_HCU_CONCAT_MLA_ABSORB_Q=1
+export SGLANG_DEBUG_DECODE_RADIX_CACHE=1
 
 # NCCL
 export NCCL_SOCKET_IFNAME="${SOCKET_IFNAME}"
@@ -233,13 +234,15 @@ SERVER_ARGS=(
     --tokenizer-worker-num 8
     --page-size 64
     --max-running-requests 128
-    --cuda-graph-max-bs 16
+    # --cuda-graph-max-bs 16
+    --cuda-graph-backend-decode disabled
     --dist-timeout 10000
     --watchdog-timeout 3600
     --reasoning-parser glm45
     --tool-call-parser glm47
     --enable-request-time-stats-logging
     --load-balance-method total_tokens
+    --decode-log-interval 10
 
     # Parallel
     --dist-init-addr "${MASTER_IP}:${DIST_PORT}"
@@ -255,7 +258,7 @@ SERVER_ARGS=(
     # Attention/KV cache
     --kv-cache-dtype fp8_e4m3
     # --disable-radix-cache
-    --disaggregation-decode-enable-radix-cache
+    # --disaggregation-decode-enable-radix-cache
     --mem-fraction-static "${MEM_FRACTION_STATIC}"
     --enable-cache-report
     --nsa-decode-backend flashmla_kv

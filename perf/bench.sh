@@ -13,7 +13,7 @@ DATASET_NAME="${1:-${DATASET_NAME:-generated-shared-prefix}}"
 BASE_URL="${BASE_URL:-http://10.41.103.12:30033}"
 MODEL_PATH="${MODEL_PATH:-/model/GLM-5.3-Channel-INT4-w4a16}"
 SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-${MODEL_PATH}}"
-REQUEST_COUNTS="${REQUEST_COUNTS:-128}"   # 总请求数列表，
+REQUEST_COUNTS="${REQUEST_COUNTS:-128}"   # 总请求数列表，与 CONCURRENCIES 按下标配对。
 CONCURRENCIES="${CONCURRENCIES:-32}"      # 全局并发列表,
 OUTPUT_LEN="${OUTPUT_LEN:-1}"
 REQUEST_RATE="${REQUEST_RATE:-inf}"
@@ -46,10 +46,6 @@ case "${DATASET_NAME}" in
     generated-shared-prefix)
         read -r -a system_prompt_tokens <<< "${SYSTEM_PROMPT_TOKENS:-79872}"
         read -r -a question_tokens <<< "${QUESTION_TOKENS:-7168}"
-        if (( ${#system_prompt_tokens[@]} != ${#question_tokens[@]} )); then
-            echo "SYSTEM_PROMPT_TOKENS 和 QUESTION_TOKENS 的数组长度必须相同" >&2
-            exit 2
-        fi
         input_count=${#system_prompt_tokens[@]}
         input_values=("${system_prompt_tokens[@]}" "${question_tokens[@]}")
         ;;
@@ -61,18 +57,17 @@ case "${DATASET_NAME}" in
     random-ids-raw)
         read -r -a input_lengths <<< "${INPUT_LEN:-17408}"
         read -r -a shared_prefix_lengths <<< "${SHARED_PREFIX_LEN:-5222}"
-        if (( ${#input_lengths[@]} != ${#shared_prefix_lengths[@]} )); then
-            echo "INPUT_LEN 和 SHARED_PREFIX_LEN 的数组长度必须相同" >&2
-            exit 2
-        fi
         input_count=${#input_lengths[@]}
         input_values=("${input_lengths[@]}" "${shared_prefix_lengths[@]}")
         ;;
     *) echo "不支持的数据集：${DATASET_NAME}" >&2; exit 2 ;;
 esac
 
+mkdir -p "${OUT_DIR}"
 for (( input_index=0; input_index<input_count; input_index++ )); do
-    for num_prompts in "${request_counts[@]}"; do
+    for (( pair_index=0; pair_index<${#request_counts[@]}; pair_index++ )); do
+        num_prompts="${request_counts[pair_index]}"
+        global_concurrency="${concurrencies[pair_index]}"
         # 只切换数据集及其配套参数，其余参数共用。
         case "${DATASET_NAME}" in
             generated-shared-prefix)
@@ -158,38 +153,36 @@ for (( input_index=0; input_index<input_count; input_index++ )); do
             *) echo "不支持的数据集：${DATASET_NAME}" >&2; exit 2 ;;
         esac
 
-        mkdir -p "${OUT_DIR}"
-        for global_concurrency in "${concurrencies[@]}"; do
-            log_file="$(python3 "${PROJECT_DIR}/tools/log_paths.py" --task perf \
-                --directory "${OUT_DIR}" --name "${NAME_PREFIX}_requests${num_prompts}_global${global_concurrency}")"
-            name="$(basename -- "${log_file}" .log)"
-            {
-                echo "=== ${DATASET_NAME} benchmark ==="
-                echo "${SUMMARY}"
-                echo "request_rate=${REQUEST_RATE}, fake_prefill=${FAKE_PREFILL}, test_stage=${TEST_STAGE}"
-                echo "--- ${name}: requests=${num_prompts}, concurrency=${global_concurrency} ---"
-                echo "Output directory: ${OUT_DIR}"
-                echo "Log file: ${OUT_DIR}/${name}.log"
+        log_file="$(python3 "${PROJECT_DIR}/tools/log_paths.py" --task perf \
+            --directory "${OUT_DIR}" --name "${NAME_PREFIX}_requests${num_prompts}_global${global_concurrency}")"
+        name="$(basename -- "${log_file}" .log)"
+        {
+            echo "=== ${DATASET_NAME} benchmark ==="
+            echo "${SUMMARY}"
+            echo "request_rate=${REQUEST_RATE}, fake_prefill=${FAKE_PREFILL}, test_stage=${TEST_STAGE}"
+            echo "--- ${name}: requests=${num_prompts}, concurrency=${global_concurrency} ---"
+            echo "Output directory: ${OUT_DIR}"
+            echo "Log file: ${OUT_DIR}/${name}.log"
 
-                python3 -m sglang.bench_serving \
-                    --backend sglang \
-                    --base-url "${BASE_URL}" \
-                    --model "${MODEL_PATH}" \
-                    --served-model-name "${SERVED_MODEL_NAME}" \
-                    "${DATASET_ARGS[@]}" \
-                    --num-prompts "${num_prompts}" \
-                    --request-rate "${REQUEST_RATE}" \
-                    --max-concurrency "${global_concurrency}" \
-                    --seed "${SEED}" \
-                    --warmup-requests "${WARMUP_REQUESTS}" \
-                    --output-details \
-                    --output-file "${OUT_DIR}/${name}.jsonl" \
-                    --disable-tqdm
-            } 2>&1 | tee "${OUT_DIR}/${name}.log"
+            python3 -m sglang.bench_serving \
+                --backend sglang \
+                --base-url "${BASE_URL}" \
+                --model "${MODEL_PATH}" \
+                --served-model-name "${SERVED_MODEL_NAME}" \
+                "${DATASET_ARGS[@]}" \
+                --num-prompts "${num_prompts}" \
+                --request-rate "${REQUEST_RATE}" \
+                --max-concurrency "${global_concurrency}" \
+                --seed "${SEED}" \
+                --warmup-requests "${WARMUP_REQUESTS}" \
+                --output-details \
+                --output-file "${OUT_DIR}/${name}.jsonl" \
+                --disable-tqdm
+        } 2>&1 | tee "${OUT_DIR}/${name}.log"
 
-            if [[ "${DATASET_NAME}" == random-ids ]]; then
-                # 从本轮 JSONL 汇总结果读取平均 TPOT（毫秒），避免解析终端输出。
-                mean_tpot_ms=$(python3 - "${OUT_DIR}/${name}.jsonl" <<'PY_METRIC'
+        if [[ "${DATASET_NAME}" == random-ids ]]; then
+            # 从本轮 JSONL 汇总结果读取平均 TPOT（毫秒），避免解析终端输出。
+            mean_tpot_ms=$(python3 - "${OUT_DIR}/${name}.jsonl" <<'PY_METRIC'
 import json
 import math
 from pathlib import Path
@@ -208,13 +201,12 @@ except (OSError, ValueError, KeyError, StopIteration) as error:
     sys.exit(1)
 print(value)
 PY_METRIC
-                )
-                if awk -v tpot="${mean_tpot_ms}" 'BEGIN { exit !(tpot > 50) }'; then
-                    echo "平均 TPOT=${mean_tpot_ms} ms > 50 ms，结束 input=${INPUT_LEN}、requests=${num_prompts} 的并发循环。" \
-                        | tee -a "${OUT_DIR}/${name}.log"
-                    break
-                fi
+            )
+            if awk -v tpot="${mean_tpot_ms}" 'BEGIN { exit !(tpot > 50) }'; then
+                echo "平均 TPOT=${mean_tpot_ms} ms > 50 ms，结束 input=${INPUT_LEN} 的剩余请求数/并发配对。" \
+                    | tee -a "${OUT_DIR}/${name}.log"
+                break
             fi
-        done
+        fi
     done
 done

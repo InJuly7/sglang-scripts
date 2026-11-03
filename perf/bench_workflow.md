@@ -66,7 +66,7 @@
 
 三个数据集均通过 `perf/bench.sh` 运行, 公共配置填写一次, 各任务的完整配置由公共配置表和对应数据集配置表组成. 表中大写配置项通过环境变量传入.
 
-`REQUEST_COUNTS` 和 `CONCURRENCIES` 支持空格分隔的多个值, 例如 `REQUEST_COUNTS="128 256"`, `CONCURRENCIES="32 64"`, 脚本遍历所有组合分别压测. `CONCURRENCIES` 是客户端全局并发上限, 不是每 rank 并发. `REQUEST_RATE=inf` 表示不额外限制发送速率, 仍受全局并发上限约束.
+`REQUEST_COUNTS` 和 `CONCURRENCIES` 是空格分隔的等长列表，按下标配对执行。例如 `REQUEST_COUNTS="128 256"`、`CONCURRENCIES="32 64"` 只运行 `(128,32)`、`(256,64)` 两组。请求数等于并发时，将两个列表写成相同的值即可；不支持 auto 模式。`CONCURRENCIES` 是客户端全局并发上限，不是每 rank 并发。`REQUEST_RATE=inf` 表示不额外限制发送速率。
 
 `BASE_URL` 统一填写 Router 地址. `FAKE_PREFILL=1` 时发送 Fake Prefill 标记 `bootstrap_host=2.2.2.2`, `bootstrap_room=0`; `FAKE_PREFILL=0` 时不发送这两个 Fake 字段, 正常 PD 所需的真实 Prefill 地址, Bootstrap 端口 `8199` 和每个请求的 room 由 Router 注入, 不需要用户手填真实地址.
 
@@ -78,26 +78,26 @@ Fake 测试经 Router 运行, 要求 Router 支持将 Fake 请求路由到 Decod
 
 ## 多组输入与并发遍历
 
-输入长度支持空格分隔的数组，单个值仍可使用。脚本先遍历输入组，再遍历 `REQUEST_COUNTS`，每组输入和请求数依次运行全部 `CONCURRENCIES`（BS）。数组按给定顺序执行。
+输入长度支持空格分隔的数组，单个值仍可使用。脚本先遍历输入组，每组输入依次运行按下标配对的 `(REQUEST_COUNTS, CONCURRENCIES)`，数组按给定顺序执行。
 
 - `generated-shared-prefix`：`SYSTEM_PROMPT_TOKENS` 与 `QUESTION_TOKENS` 必须等长，按下标配对。
 - `random-ids`：遍历 `INPUT_LEN`。
 - `random-ids-raw`：`INPUT_LEN` 与 `SHARED_PREFIX_LEN` 必须等长，按下标配对。
 
-例如，下面的 GSP 测试运行 `(79872, 7168)` 和 `(159744, 14336)` 两组输入，每组分别运行并发 8、16、32：
+例如，下面的 GSP 测试运行 `(79872, 7168)` 和 `(159744, 14336)` 两组输入，每组分别运行请求数/并发 `(8,8)`、`(16,16)`、`(32,32)`：
 
 ```bash
 SYSTEM_PROMPT_TOKENS="79872 159744" QUESTION_TOKENS="7168 14336" \
-CONCURRENCIES="8 16 32" bash perf/bench.sh generated-shared-prefix
+REQUEST_COUNTS="8 16 32" CONCURRENCIES="8 16 32" bash perf/bench.sh generated-shared-prefix
 
-INPUT_LEN="17408 87040" CONCURRENCIES="8 16 32" OUTPUT_LEN=900 \
+INPUT_LEN="17408 87040" REQUEST_COUNTS="8 16 32" CONCURRENCIES="8 16 32" OUTPUT_LEN=900 \
 FAKE_PREFILL=1 bash perf/bench.sh random-ids
 
 INPUT_LEN="17408 34816" SHARED_PREFIX_LEN="5222 10444" \
-CONCURRENCIES="8 16 32" bash perf/bench.sh random-ids-raw
+REQUEST_COUNTS="8 16 32" CONCURRENCIES="8 16 32" bash perf/bench.sh random-ids-raw
 ```
 
-`random-ids` 每轮结束后读取该轮 JSONL 中的 `mean_tpot_ms`（平均 TPOT）。当其严格大于 50 ms 时，保留该轮结果并结束当前输入、当前请求数的并发循环；下一组请求数或输入仍从并发列表起点开始。等于 50 ms 时继续。该规则仅作用于 `random-ids`，不要求 `FAKE_PREFILL=1`；其他数据集不受影响。结果缺失、TPOT 无效或压测失败时脚本报错停止。
+`random-ids` 每轮结束后读取该轮 JSONL 中的 `mean_tpot_ms`（平均 TPOT）。当其严格大于 50 ms 时，保留该轮结果并结束当前输入剩余的请求数/并发配对，下一组输入重新从配对列表起点开始。等于 50 ms 时继续。该规则仅作用于 `random-ids`，不要求 `FAKE_PREFILL=1`；其他数据集不受影响。结果缺失、TPOT 无效或压测失败时脚本报错停止。
 
 ## generated-shared-prefix
 
