@@ -77,6 +77,10 @@ Prefill 的 token 列表示单请求配置长度。GSP 使用 JSONL 的 `gsp_*` 
     <td>Fake Prefill (FAKE_PREFILL)</td>
     <td>0</td>
   </tr>
+  <tr>
+    <td>TPOT 超过 50 ms 时跳过剩余配对 (SKIP_DECODE_TPOT50)</td>
+    <td>0，传入 --skip-decode-tpot50 或设为 1 时启用</td>
+  </tr>
 </table>
 
 三个数据集均通过 `perf/bench.sh` 运行, 公共配置填写一次, 各任务的完整配置由公共配置表和对应数据集配置表组成. 表中大写配置项通过环境变量传入.
@@ -112,7 +116,9 @@ INPUT_LEN="17408 34816" SHARED_PREFIX_LEN="5222 10444" \
 REQUEST_COUNTS="8 16 32" CONCURRENCIES="8 16 32" bash perf/bench.sh random-ids-raw
 ```
 
-`random-ids` 每轮结束后读取该轮 JSONL 中的 `mean_tpot_ms`（平均 TPOT）。当其严格大于 50 ms 时，保留该轮结果并结束当前输入剩余的请求数/并发配对，下一组输入重新从配对列表起点开始。等于 50 ms 时继续。该规则仅作用于 `random-ids`，不要求 `FAKE_PREFILL=1`；其他数据集不受影响。结果缺失、TPOT 无效或压测失败时脚本报错停止。
+默认不因 TPOT 超过 50 ms 跳过任何配对。使用 `bash perf/bench.sh random-ids --skip-decode-tpot50` 或 `SKIP_DECODE_TPOT50=1 bash perf/bench.sh random-ids` 启用跳过规则（选项也可放在数据集名称前）。
+
+启用后，`random-ids` 每轮结束读取该轮 JSONL 中的 `mean_tpot_ms`（平均 TPOT）。当其严格大于 50 ms 时，保留该轮结果并结束当前输入剩余的请求数/并发配对，下一组输入重新从配对列表起点开始。等于 50 ms 时继续。该规则仅作用于 `random-ids`，不要求 `FAKE_PREFILL=1`；其他数据集不受影响。启用时结果缺失或 TPOT 无效会报错停止；压测失败始终报错停止。
 
 ## generated-shared-prefix
 

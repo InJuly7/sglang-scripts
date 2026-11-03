@@ -9,7 +9,15 @@ export NO_PROXY="*" no_proxy="*"
 export SGLANG_BENCH_REQUEST_TIMEOUT="${SGLANG_BENCH_REQUEST_TIMEOUT:-3600}"
 
 # 公共配置：各数据集使用相同的请求数、全局并发和输出设置。
-DATASET_NAME="${1:-${DATASET_NAME:-generated-shared-prefix}}"
+DATASET_NAME="${DATASET_NAME:-generated-shared-prefix}"
+SKIP_DECODE_TPOT50="${SKIP_DECODE_TPOT50:-0}"
+for arg in "$@"; do
+    case "${arg}" in
+        --skip-decode-tpot50) SKIP_DECODE_TPOT50=1 ;;
+        generated-shared-prefix|random-ids|random-ids-raw) DATASET_NAME="${arg}" ;;
+        *) echo "不支持的参数：${arg}" >&2; exit 2 ;;
+    esac
+done
 BASE_URL="${BASE_URL:-http://10.41.103.12:30033}"
 MODEL_PATH="${MODEL_PATH:-/model/GLM-5.3-Channel-INT4-w4a16}"
 SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-${MODEL_PATH}}"
@@ -24,6 +32,10 @@ OUT_DIR="${OUT_DIR:-$(python3 "${PROJECT_DIR}/tools/log_paths.py" --task perf)}"
 
 if [[ "${FAKE_PREFILL}" != 0 && "${FAKE_PREFILL}" != 1 ]]; then
     echo "FAKE_PREFILL 必须为 0 或 1" >&2
+    exit 2
+fi
+if [[ "${SKIP_DECODE_TPOT50}" != 0 && "${SKIP_DECODE_TPOT50}" != 1 ]]; then
+    echo "SKIP_DECODE_TPOT50 必须为 0 或 1" >&2
     exit 2
 fi
 if [[ ! "${OUTPUT_LEN}" =~ ^[1-9][0-9]*$ ]]; then
@@ -159,7 +171,7 @@ for (( input_index=0; input_index<input_count; input_index++ )); do
         {
             echo "=== ${DATASET_NAME} benchmark ==="
             echo "${SUMMARY}"
-            echo "request_rate=${REQUEST_RATE}, fake_prefill=${FAKE_PREFILL}, test_stage=${TEST_STAGE}"
+            echo "request_rate=${REQUEST_RATE}, fake_prefill=${FAKE_PREFILL}, test_stage=${TEST_STAGE}, skip_decode_tpot50=${SKIP_DECODE_TPOT50}"
             echo "--- ${name}: requests=${num_prompts}, concurrency=${global_concurrency} ---"
             echo "Output directory: ${OUT_DIR}"
             echo "Log file: ${OUT_DIR}/${name}.log"
@@ -180,7 +192,7 @@ for (( input_index=0; input_index<input_count; input_index++ )); do
                 --disable-tqdm
         } 2>&1 | tee "${OUT_DIR}/${name}.log"
 
-        if [[ "${DATASET_NAME}" == random-ids ]]; then
+        if [[ "${DATASET_NAME}" == random-ids && "${SKIP_DECODE_TPOT50}" == 1 ]]; then
             # 从本轮 JSONL 汇总结果读取平均 TPOT（毫秒），避免解析终端输出。
             mean_tpot_ms=$(python3 - "${OUT_DIR}/${name}.jsonl" <<'PY_METRIC'
 import json
