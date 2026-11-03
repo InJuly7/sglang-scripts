@@ -1,5 +1,20 @@
 # 性能压测工作流
 
+## JSONL 导出 Excel
+
+统一使用 `perf/jsonl_to_excel.py`，只依赖 Python 标准库，读取指定目录下所有 `*.jsonl`，每条记录导出一行，按输入长度、输出长度、并发排序。
+
+```bash
+python3 perf/jsonl_to_excel.py /path/to/results --mode decode --dp-size 16 -o codex-output/decode_summary.xlsx
+python3 perf/jsonl_to_excel.py /path/to/results --mode prefill -o codex-output/prefill_summary.xlsx
+```
+
+`decode` 和 `prefill` 分别导出对应的 18 列和 19 列。`e2e` 模式已预留，列定义待补充，当前调用会明确报错。省略 `-o` 时，输出到项目根目录的 `codex-output/<mode>_summary.xlsx`。
+
+Decode 的 `Per-DP BS` 优先读取 JSONL 的 `per_dp_bs` 或旧文件名中的 `perdpN`；否则使用全局并发除以 DP 数量。DP 数量来自 `--dp-size`、JSONL 的 `dp_size` 或当前文件名中的 `dpN`，均缺失时该列留空。请求速率 `inf` 按文本写入，`Accept length` 等可选字段缺失时留空。
+
+Prefill 的 token 列表示单请求配置长度。GSP 使用 JSONL 的 `gsp_*` 字段，缺失时从同名 `.log` 读取；random-ids 使用 `random_input_len` / `random_output_len`；random-ids-raw 的共享前缀从 JSONL 或同名日志读取。`缓存_tokens` 表示配置的共享前缀长度，新输入吞吐为 `(输入长度 - 共享前缀长度) × request_throughput`，总输入吞吐直接使用 `input_throughput`。
+
 ## 公共配置
 
 <table>
