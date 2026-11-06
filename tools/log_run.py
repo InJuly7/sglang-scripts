@@ -66,7 +66,11 @@ def print_source(explicit_path, module_path):
 def print_dtk_versions(environment):
     """使用服务继承的环境查询版本，不在采集过程中激活 DTK。"""
     print("===== DTK / 驱动 / HIP 版本 =====")
-    for command in (["hy-smi", "--showdriverversion"], ["hipcc", "--version"]):
+    for command in (
+        ["cat", "/opt/dtk/.dtk_version"],
+        ["hy-smi", "--showdriverversion"],
+        ["hipcc", "--version"],
+    ):
         name = shlex.join(command)
         print(f"COMMAND: {name}")
         try:
