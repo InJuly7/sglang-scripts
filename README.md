@@ -62,7 +62,7 @@ sglang-scripts/
 - **服务运行模式**：默认源码模式，`PYTHONPATH` 固定为项目的 `code/sglang-das/python`，记录 Git commit / branch；传 `--images` 时清除 `PYTHONPATH`，使用已安装的 SGLang 包，不查询 Git。
 - **服务日志**：默认写到 `codex-output/MMDD/<任务名>/日志名_HHMMSS.log`（INT4 P/D 为 `glm53_int4_pd`，INT4 IFB 为 `glm53_int4_ifb`，FP8 P/D 为 `glm53_flash_fp8_pd`，其余模型使用模型目录名）；可用 `--log-dir DIR` 或 `--log-file FILE` 覆盖。
 - **镜像记录**：日志工具直接读取容器环境变量 `CONTAINER_IMAGE`，由 `container/start_container.sh` 创建容器时注入；未设置时记录为 `<未提供>`。
-- **DTK 版本记录**：日志采集先执行 `source /opt/dtk/env.sh`，再记录 `hy-smi --showdriverversion` 和 `hipcc --version` 的输出；采集失败记录警告。`glm53_int4` 的 P/D 启动脚本也会先加载 DTK 环境，加载失败则停止启动。
+- **DTK 版本记录**：日志工具直接在继承的运行环境中执行 `hy-smi --showdriverversion` 和 `hipcc --version`，不自行加载 DTK；采集失败记录警告。`glm53_int4` 的 P/D 启动脚本负责执行 `source /opt/dtk/env.sh`，加载失败则停止启动。
 - **路径切换**：由各服务启动脚本设置并 export `PYTHONPATH`（`--images` 时 unset）；`tools/log_run.py` 只读取、记录并传递继承的环境。`--source` 可显式选择源码模式，不再接收目录参数。
 - **测试与路由日志**：统一保存在 `codex-output/MMDD/perf/`、`codex-output/MMDD/route/`；精度测试与 chat 在 `precision/`，prof 抓取在 `prof/`。同秒重名会在日志名中加入序号，避免覆盖。perf 的 JSONL 与日志保持同名、同目录。
 

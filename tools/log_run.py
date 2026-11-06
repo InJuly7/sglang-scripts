@@ -64,30 +64,23 @@ def print_source(explicit_path, module_path):
 
 
 def print_dtk_versions(environment):
+    """使用服务继承的环境查询版本，不在采集过程中激活 DTK。"""
     print("===== DTK / 驱动 / HIP 版本 =====")
-    script = """printf '%s\\n' 'COMMAND: source /opt/dtk/env.sh'
-source /opt/dtk/env.sh || exit $?
-for command in 'hy-smi --showdriverversion' 'hipcc --version'; do
-    printf '%s\\n' "COMMAND: $command"
-    $command
-    status=$?
-    if (( status != 0 )); then
-        printf 'WARNING: %s 执行失败（退出码 %s）\\n' "$command" "$status"
-    fi
-done
-"""
-    try:
-        result = subprocess.run(
-            ["bash", "-c", script], env=environment,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, timeout=30, check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        print(f"WARNING: DTK 版本采集失败：{error}")
-        return
-    print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
-    if result.returncode != 0:
-        print(f"WARNING: DTK 环境加载失败（退出码 {result.returncode}）")
+    for command in (["hy-smi", "--showdriverversion"], ["hipcc", "--version"]):
+        name = shlex.join(command)
+        print(f"COMMAND: {name}")
+        try:
+            result = subprocess.run(
+                command, env=environment,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, timeout=15, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            print(f"WARNING: {name} 版本采集失败：{error}")
+            continue
+        print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+        if result.returncode != 0:
+            print(f"WARNING: {name} 执行失败（退出码 {result.returncode}）")
 
 
 def collect_environment(mode="source", source_dir="", environment=None, layout=None):
