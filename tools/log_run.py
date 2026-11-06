@@ -63,6 +63,33 @@ def print_source(explicit_path, module_path):
     print(f"SOURCE_DIRTY={'unknown' if changes is None else bool(changes)}")
 
 
+def print_dtk_versions(environment):
+    print("===== DTK / 驱动 / HIP 版本 =====")
+    script = """printf '%s\\n' 'COMMAND: source /opt/dtk/env.sh'
+source /opt/dtk/env.sh || exit $?
+for command in 'hy-smi --showdriverversion' 'hipcc --version'; do
+    printf '%s\\n' "COMMAND: $command"
+    $command
+    status=$?
+    if (( status != 0 )); then
+        printf 'WARNING: %s 执行失败（退出码 %s）\\n' "$command" "$status"
+    fi
+done
+"""
+    try:
+        result = subprocess.run(
+            ["bash", "-c", script], env=environment,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"WARNING: DTK 版本采集失败：{error}")
+        return
+    print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+    if result.returncode != 0:
+        print(f"WARNING: DTK 环境加载失败（退出码 {result.returncode}）")
+
+
 def collect_environment(mode="source", source_dir="", environment=None, layout=None):
     environment = os.environ if environment is None else environment
     print("===== 软件环境 =====")
@@ -72,6 +99,7 @@ def collect_environment(mode="source", source_dir="", environment=None, layout=N
     print(f"CONTAINER_NAME={environment.get('CONTAINER_NAME', '<未提供>')}")
     print(f"CONTAINER_IMAGE={environment.get('CONTAINER_IMAGE', '<未提供>')}")
     print(f"PYTHON={sys.executable} {sys.version.split()[0]}")
+    print_dtk_versions(environment)
     # 查询顶层包位置，不导入 SGLang，不触发 GPU 初始化。
     spec = importlib.util.find_spec("sglang")
     module_path = spec.origin if spec else None

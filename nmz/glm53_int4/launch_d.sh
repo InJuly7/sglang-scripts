@@ -101,6 +101,9 @@ HELP
     esac
 done
 
+# 先激活 DTK，后续网络检测、环境采集和服务进程继承该环境。
+source /opt/dtk/env.sh
+
 if [[ "$NODE_RANK" != 0 && -z "${MASTER_IP:-}" ]]; then
     printf '%s\n' 'NODE_RANK > 0 时必须手动设置 MASTER_IP（rank 0 的 IP）' >&2
     exit 2
