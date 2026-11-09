@@ -136,15 +136,14 @@
 
 
 ```bash
-source /opt/dtk/env.sh
 cd /home/song/sglang-scripts && \
 python3 prof/auto_capture_prof.py \
   --mode stable \
   --stage decode \
   --server-host 10.41.103.19 \
-  --decode-log /home/song/sglang-scripts/codex-output/1029/decode/decode.log \
-  --bs-pre-rank 4 \
-  --profile-id "decode_bs5_$(date +%Y%m%d_%H%M%S)}"
+  --decode-log /home/song/sglang-scripts/codex-output/1109/glm53_int4_pd/decode.log \
+  --bs-pre-rank 5 \
+  --profile-id "decode_bs5_$(date +%m%d_%H%M)"
 ```
 
 固定监测 rank 0 的新日志, 不读取已有历史内容. 连续 5 条目标日志的 `#running-req` 均为 `4`, 且 `gen throughput` 的 `(最大值 - 最小值) / 均值` 不超过 `5%` 时触发一次采集, Decode默认采集 10 个 forward step.

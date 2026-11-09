@@ -62,6 +62,12 @@ def generate_layout(
         Path(__file__).resolve().parents[2]
         / "python/sglang/srt/eplb/eplb_algorithms/deepseek.py"
     )
+    if not algorithm_path.is_file():
+        # Also support the sglang-scripts/feat/eplb-lplb location.
+        algorithm_path = (
+            Path(__file__).resolve().parents[2]
+            / "code/sglang-das/python/sglang/srt/eplb/eplb_algorithms/deepseek.py"
+        )
     spec = importlib.util.spec_from_file_location(
         "offline_eplb_deepseek", algorithm_path
     )

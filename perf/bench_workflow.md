@@ -333,16 +333,15 @@ bash perf/bench.sh generated-shared-prefix
 其余值使用默认配置. 确认 Decode 服务和 Router 已支持 Fake Prefill 路由, 在压测容器中执行下面指令:
 
 ```bash
-source /opt/dtk/env.sh
 cd /home/song/sglang-scripts && \
 BASE_URL="http://10.41.101.164:30033" \
-MODEL_PATH="/model/GLM-5.3-Channel-INT4-w4a16" \
+MODEL_PATH="/model/GLM-5.3-Channel-INT4-w4a8" \
 SERVED_MODEL_NAME="GLM-5.3-W4A16" \
-REQUEST_COUNTS="128" \
-CONCURRENCIES="64" \
+REQUEST_COUNTS="40" \
+CONCURRENCIES="40" \
 INPUT_LEN="112640" \
 OUTPUT_LEN="1024" \
-DP_SIZE="16" \
+DP_SIZE="8" \
 FAKE_PREFILL="1" \
 bash perf/bench.sh random-ids
 ```
