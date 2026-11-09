@@ -16,7 +16,8 @@ IB_DEVICES="${IB_DEVICES-}"
 LOCAL_IP="${LOCAL_IP-}"
 MASTER_IP="${MASTER_IP:-}"
 TP_SIZE="${TP_SIZE:-8}"
-DP_SIZE="${DP_SIZE:-8}"
+DP_SIZE="${DP_SIZE:-2}"
+DCP_SIZE="${DCP_SIZE:-4}"
 EP_SIZE="${EP_SIZE:-8}"
 NODE_RANK="${NODE_RANK:-}"
 NNODES="${NNODES:-}"
@@ -109,7 +110,7 @@ if [[ "$NODE_RANK" != 0 && -z "${MASTER_IP:-}" ]]; then
     exit 2
 fi
 
-if (( USE_NETWORK )); then
+if (( $USE_NETWORK )); then
     NETWORK_EXPORTS=$(python3 "${PROJECT_DIR}/tools/network.py" \
         --ib-devices "$IB_DEVICES" \
         --socket-ifname "$SOCKET_IFNAME" \
@@ -173,13 +174,11 @@ export SGLANG_UVICORN_WORKER_HEALTHCHECK_TIMEOUT=120
 export SGLANG_DSA_FUSE_TOPK=0
 export SGLANG_NSA_FUSE_TOPK=0
 export SGLANG_OPT_USE_TOPK_V2=0
-export SGLANG_SCHEDULER_SKIP_ALL_GATHER=0
+export SGLANG_SCHEDULER_SKIP_ALL_GATHER=1
 export SGLANG_ENABLE_HCU_CONCAT_MLA_ABSORB_Q=1
-export SGLANG_DEBUG_DECODE_RADIX_CACHE=1
+export SGLANG_DEBUG_DECODE_RADIX_CACHE=0
 # export SGLANG_EXPERT_DISTRIBUTION_RECORDER_DIR=${PROJECT_DIR}/eplb/fakeprefill/records
-# mkdir -p ${PROJECT_DIR}/eplb/fakeprefill/records
-export SGLANG_EXPERIMENTAL_LPLB_STATIC_PROBS=${PROJECT_DIR}/eplb/fakeprefill/records/static_lp_probabilities.pt
-
+# export SGLANG_EXPERIMENTAL_LPLB_STATIC_PROBS=${PROJECT_DIR}/eplb/fakeprefill/records/static_lp_probabilities_110K_bs1-12.pt
 
 # NCCL
 export NCCL_SOCKET_IFNAME="${SOCKET_IFNAME}"
@@ -242,15 +241,17 @@ SERVER_ARGS=(
     --tokenizer-worker-num 8
     --page-size 64
     --max-running-requests 256
-    --cuda-graph-max-bs 16
-    # --cuda-graph-backend-decode disabled
+    # --cuda-graph-max-bs 16
+    --cuda-graph-backend-decode disabled
     --dist-timeout 10000
     --watchdog-timeout 3600
     --reasoning-parser glm45
     --tool-call-parser glm47
     --enable-request-time-stats-logging
-    --load-balance-method total_tokens
+    # --load-balance-method total_tokens
+    --load-balance-method round_robin
     --decode-log-interval 20
+    --enable-metrics
 
     # Parallel
     --dist-init-addr "${MASTER_IP}:${DIST_PORT}"
@@ -259,6 +260,8 @@ SERVER_ARGS=(
     --tp-size "${TP_SIZE}"
     --moe-dense-tp-size 1
     --dp-size "${DP_SIZE}"
+    # --dcp-size "${DCP_SIZE}"
+    # --dcp-comm-backend ag_rs 
     --enable-dp-attention
     --enable-dp-lm-head
     --ep-size "${EP_SIZE}"
@@ -269,24 +272,31 @@ SERVER_ARGS=(
     # --disaggregation-decode-enable-radix-cache
     --mem-fraction-static "${MEM_FRACTION_STATIC}"
     --enable-cache-report
-    --nsa-decode-backend flashmla_kv
+    --dsa-decode-backend flashmla_kv
 
     # MOE/DeepEP
     --moe-a2a-backend deepep
     --deepep-mode low_latency
-    --expert-balancedness-report-mode both
-    --enable-metrics
+    
+
+
+    # EPLB/LPLB
+    # --expert-balancedness-report-mode both
     # --ep-num-redundant-experts 64
     # --ep-dispatch-algorithm static
     # --expert-distribution-recorder-mode stat
     # --expert-distribution-recorder-buffer-size -1
-    --init-expert-location ${PROJECT_DIR}/eplb/fakeprefill/records/static_mapping.pt
-    --ep-dispatch-algorithm lp
-    --ep-num-redundant-experts 64
+    
+    # --init-expert-location ${PROJECT_DIR}/eplb/fakeprefill/records/static_mapping_110K_bs1-12.pt
+    # --ep-dispatch-algorithm lp
+    # --init-expert-location ${PROJECT_DIR}/eplb/fakeprefill/records/expert_distribution_recorder_110K_bs1-12.pt
+    # --eplb-algorithm auto
+    # --ep-dispatch-algorithm static
+    # --ep-num-redundant-experts 64
 
 
     # MTP
-    --speculative-draft-lm-head-vp-size 8
+    # --speculative-draft-lm-head-vp-size 8
     --speculative-algorithm EAGLE
     --json-model-override-args '{"index_share_for_mtp_iteration": false}'
     --speculative-num-steps 5
