@@ -16,8 +16,8 @@ IB_DEVICES="${IB_DEVICES-}"
 LOCAL_IP="${LOCAL_IP-}"
 MASTER_IP="${MASTER_IP:-}"
 TP_SIZE="${TP_SIZE:-8}"
-DP_SIZE="${DP_SIZE:-2}"
-DCP_SIZE="${DCP_SIZE:-4}"
+DP_SIZE="${DP_SIZE:-8}"
+DCP_SIZE="${DCP_SIZE:-1}"
 EP_SIZE="${EP_SIZE:-8}"
 NODE_RANK="${NODE_RANK:-}"
 NNODES="${NNODES:-}"
@@ -171,8 +171,6 @@ export SGLANG_DISAGGREGATION_ALL_CP_RANKS_TRANSFER=1
 export SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT=1200
 export SGLANG_DEBUG_RADIX_CACHE_TIME=0
 export SGLANG_UVICORN_WORKER_HEALTHCHECK_TIMEOUT=120
-export SGLANG_DSA_FUSE_TOPK=0
-export SGLANG_NSA_FUSE_TOPK=0
 export SGLANG_OPT_USE_TOPK_V2=0
 export SGLANG_SCHEDULER_SKIP_ALL_GATHER=1
 export SGLANG_ENABLE_HCU_CONCAT_MLA_ABSORB_Q=1
@@ -190,8 +188,9 @@ export NCCL_MAX_NCHANNELS=16
 
 # Lightop/Aiter
 export SGLANG_USE_LIGHTOP=1
-# export SGLANG_DSA_HCU_LIGHTOP_MASK_TOPK=1
-# export LIGHTOP_SPARSE_MQA_GROUP6_ROWS_PER_CTA=3
+export SGLANG_DSA_FUSE_TOPK=1
+export SGLANG_DSA_HCU_LIGHTOP_MASK_TOPK=1
+export LIGHTOP_SPARSE_MQA_GROUP6_ROWS_PER_CTA=3
 export LIGHTOP_MQA_LOGITS_BETA_FP8=1
 export SGLANG_USE_LIGHTOP_W4A8_MARLIN_MOE=0
 export SGLANG_ROCM_USE_AITER_MOE=0
@@ -261,7 +260,7 @@ SERVER_ARGS=(
     --moe-dense-tp-size 1
     --dp-size "${DP_SIZE}"
     # --dcp-size "${DCP_SIZE}"
-    # --dcp-comm-backend ag_rs 
+    # --dcp-comm-backend ag_rs
     --enable-dp-attention
     --enable-dp-lm-head
     --ep-size "${EP_SIZE}"
@@ -277,7 +276,7 @@ SERVER_ARGS=(
     # MOE/DeepEP
     --moe-a2a-backend deepep
     --deepep-mode low_latency
-    
+
 
 
     # EPLB/LPLB
@@ -286,7 +285,7 @@ SERVER_ARGS=(
     # --ep-dispatch-algorithm static
     # --expert-distribution-recorder-mode stat
     # --expert-distribution-recorder-buffer-size -1
-    
+
     # --init-expert-location ${PROJECT_DIR}/eplb/fakeprefill/records/static_mapping_110K_bs1-12.pt
     # --ep-dispatch-algorithm lp
     # --init-expert-location ${PROJECT_DIR}/eplb/fakeprefill/records/expert_distribution_recorder_110K_bs1-12.pt
