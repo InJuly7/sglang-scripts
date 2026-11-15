@@ -9,7 +9,28 @@
 	url = http://42.228.13.241:10068/dcutoolkit/deeplearing/flashmla.git
 [submodule "code/lightop"]
 	path = code/lightop
-	url = git@github.com:InJuly7/lightop.git
+	url = https://github.com/HYGON-AI/lightop.git
+	branch = master
 [submodule "code/sglang-das"]
 	path = code/sglang-das
-	url = git@github.com:InJuly7/sglang-das.git
+	url = https://github.com/maxiaobetter/sglang-das.git
+	branch = glm5.3-w4a8
+[submodule "code/HCU-InfraFlow"]
+	path = code/HCU-InfraFlow
+	url = https://github.com/Sherlolo/HCU-InfraFlow.git
+	branch = main
+[submodule "code/adapter-das"]
+	path = code/adapter-das
+	url = https://github.com/Alone-wl/adapter-das.git
+	branch = feat/glm5.3-flash
+[submodule "code/hcu-infer-pilot"]
+	path = code/hcu-infer-pilot
+	url = https://github.com/Sherlolo/hcu-infer-pilot.git
+	branch = main
+[submodule "code/sglang-plugin-das"]
+	path = code/sglang-plugin-das
+	url = https://github.com/Alone-wl/sglang-plugin-das.git
+	branch = feat/glm5.3-flash
+[submodule "code/sglang-v0522"]
+	path = code/sglang-v0522
+	url = https://github.com/HYGON-AI/sglang-das.git
